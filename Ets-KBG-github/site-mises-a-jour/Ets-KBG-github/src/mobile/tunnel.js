@@ -45,7 +45,8 @@ function download(url, dest, redirects = 6) {
 function createTunnel({ dataDir, port, log = () => {}, binary = null, spawnFn = spawn, downloadFn = download }) {
   const toolsDir = path.join(dataDir, 'outils');
   const configFile = path.join(dataDir, 'mobile-config.json');
-  let config = { auto: false };
+  // Activé par défaut : le lien permanent (Render) a besoin du lien Internet.
+  let config = { auto: true };
   try { config = { ...config, ...JSON.parse(fs.readFileSync(configFile, 'utf8')) }; } catch (_) { /* défaut */ }
   const st = { status: 'arret', url: null, error: null, since: null };
   let child = null;
