@@ -30,6 +30,7 @@ function buildHandlers(state, ctx) {
 
   return {
     'app:info': [null, (p, user) => ({
+      mode: ctx.mode || 'pc', cloud_state: ctx.cloudServer ? ctx.cloudServer.state : null,
       version: ctx.version,
       data_dir: state.paths.dataDir,
       db_path: state.paths.dbFile,
@@ -59,6 +60,7 @@ function buildHandlers(state, ctx) {
     'sales:create': ['ventes.saisir', (p) => S().sales.create({
       items: P(p).items, payment_method: P(p).payment_method, payment_note: P(p).payment_note,
       amount_paid: P(p).amount_paid, customer_id: P(p).customer_id,
+      client_op_id: P(p).client_op_id, offline: P(p).offline, offline_at: P(p).offline_at,
     })],
     'sales:list': ['ventes.saisir', (p) => S().sales.list(P(p))],
     'sales:get': ['ventes.saisir', (p) => S().sales.get(id(p))],
@@ -149,14 +151,15 @@ function buildHandlers(state, ctx) {
     }],
     'backup:openFolder': ['sauvegardes.gerer', () => ctx.openFolder(state.paths.backupDir)],
 
-    'mobile:info': [null, () => ({ lan: ctx.lanUrls(), internet: ctx.tunnel.info() })],
+    'mobile:info': [null, () => ({ lan: ctx.lanUrls(), internet: ctx.tunnel.info(), permanent: ctx.relay ? ctx.relay.info() : null })],
+    'mobile:relay': ['parametres.gerer', () => (ctx.relay ? ctx.relay.tick(true) : null)],
     'mobile:qr': [null, async (p) => {
       const url = String(P(p).url || '');
-      const known = [...ctx.lanUrls(), ctx.tunnel.info().url].filter(Boolean);
+      const known = [...ctx.lanUrls(), ctx.tunnel.info().url, ctx.relay ? ctx.relay.info().permanent_url : null].filter(Boolean);
       if (!known.includes(url)) throw new UserError('Adresse inconnue.');
       return { svg: await require('qrcode').toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) };
     }],
-    'mobile:start': ['parametres.gerer', () => ctx.tunnel.start()],
+    'mobile:start': ['parametres.gerer', async () => { const r = await ctx.tunnel.start(); if (ctx.relay) ctx.relay.tick(true).catch(() => {}); return r; }],
     'mobile:stop': ['parametres.gerer', () => ctx.tunnel.stop()],
     'mobile:auto': ['parametres.gerer', (p) => ctx.tunnel.setAuto(!!P(p).auto)],
 
@@ -165,6 +168,11 @@ function buildHandlers(state, ctx) {
     'update:install': ['parametres.gerer', () => ctx.updater.install()],
     'update:configure': ['parametres.gerer', (p) => ctx.updater.configure(P(p))],
 
+    'cloud:takeover': ['parametres.gerer', () => {
+      if (!ctx.cloudServer || ctx.mode !== 'cloud') throw new UserError('Disponible seulement sur le serveur en ligne.');
+      if (ctx.cloudServer.state !== 'attente') return { ok: true, state: ctx.cloudServer.state };
+      return ctx.takeover();
+    }],
     'cloud:status': [null, () => ctx.cloud.getStatus()],
     'cloud:configure': ['cloud.gerer', (p) => ctx.cloud.configure(P(p))],
     'cloud:test': ['cloud.gerer', (p) => ctx.cloud.test(P(p))],
