@@ -1,6 +1,6 @@
 'use strict';
 const Units = require('../shared/units');
-const { v, audit, UserError, nowLocal, periodBounds, matches, copy } = require('./common');
+const { v, audit, UserError, nowLocal, periodBounds, matches, copy, clientOpId, offlineWhen } = require('./common');
 const { applyMovement } = require('./stock');
 
 const PAYMENT_METHODS = { especes: 'Espèces', mobile_money: 'Mobile money', autre: 'Autre' };
@@ -39,7 +39,16 @@ module.exports = function salesService(store, { settings }) {
     if (!PAYMENT_METHODS[method]) throw new UserError('Choisissez un mode de paiement.');
     const paymentNote = v.text(input.payment_note, 'Précision sur le paiement', { max: 100 });
     const customerId = v.id(input.customer_id, 'Client', { required: false });
-    const allowNegative = settings.get().allow_negative_stock;
+    // Vente faite hors ligne sur un appareil, envoyée plus tard : elle a déjà eu lieu,
+    // on l'enregistre même si le stock est devenu insuffisant entre-temps (signalé).
+    const opId = clientOpId(input.client_op_id);
+    const offline = !!input.offline && !!opId;
+    const allowNegative = settings.get().allow_negative_stock || offline;
+
+    if (opId) {
+      const dup = store.table('sales').find((x) => x.client_op_id === opId);
+      if (dup) return decorate(dup); // déjà reçue (renvoi après coupure) : pas de doublon
+    }
 
     return store.tx(() => {
       if (customerId && !store.find('customers', customerId)) throw new UserError('Client introuvable.');
@@ -83,10 +92,11 @@ module.exports = function salesService(store, { settings }) {
         amountPaid = v.money(input.amount_paid, 'Montant reçu');
         if (amountPaid < total) throw new UserError('Le montant reçu est inférieur au total à payer.');
       }
-      const when = at || nowLocal();
+      const when = at || (offline && offlineWhen(input.offline_at)) || nowLocal();
       const saleId = store.nextId('sales');
       const sale = {
-        id: saleId, created_at: when, customer_id: customerId, payment_method: method, payment_note: paymentNote,
+        id: saleId, created_at: when, client_op_id: opId || undefined, offline: offline ? 1 : undefined,
+        received_at: offline ? nowLocal() : undefined, customer_id: customerId, payment_method: method, payment_note: paymentNote,
         total, amount_paid: amountPaid, change_due: amountPaid - total, status: 'validee',
         cancelled_at: null, cancel_reason: null, is_demo: demo ? 1 : 0, printed: [],
         items: items.map((it, i) => ({
@@ -102,7 +112,11 @@ module.exports = function salesService(store, { settings }) {
           productId: it.product.id, type: 'vente', qtyChange: -it.qty, refType: 'sale', refId: saleId, note: saleNumber(saleId), at: when,
         });
       }
-      audit(store, 'vente_enregistree', 'sale', saleId, { numero: saleNumber(saleId), total });
+      audit(store, 'vente_enregistree', 'sale', saleId, { numero: saleNumber(saleId), total, ...(offline ? { hors_ligne: true, faite_le: when } : {}) });
+      if (offline) {
+        const neg = items.filter((it) => store.find('products', it.product.id).stock_qty < 0);
+        if (neg.length) audit(store, 'stock_negatif_apres_vente_hors_ligne', 'sale', saleId, { produits: neg.map((it) => it.product.name) });
+      }
       const changed = sale.items.filter((it) => it.unit_price !== it.catalog_price);
       if (changed.length) {
         audit(store, 'prix_modifie_vente', 'sale', saleId, {

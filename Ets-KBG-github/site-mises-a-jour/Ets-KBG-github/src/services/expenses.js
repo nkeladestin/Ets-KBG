@@ -1,5 +1,5 @@
 'use strict';
-const { v, audit, UserError, nowLocal, todayLocal, periodBounds, copy } = require('./common');
+const { v, audit, UserError, nowLocal, todayLocal, periodBounds, copy, clientOpId } = require('./common');
 
 const DEFAULT_CATEGORIES = ['Loyer', 'Électricité', 'Eau', 'Transport', 'Salaires', 'Taxes', 'Emballages', 'Entretien', 'Communication', 'Divers'];
 
@@ -24,9 +24,14 @@ module.exports = function expensesService(store) {
 
   function create(input = {}, { demo = false } = {}) {
     const f = readFields(input);
+    const opId = clientOpId(input.client_op_id);
+    if (opId) {
+      const dup = store.table('expenses').find((x) => x.client_op_id === opId);
+      if (dup) return copy(dup); // déjà reçue : pas de doublon
+    }
     return store.tx(() => {
       const when = nowLocal();
-      const e = { id: store.nextId('expenses'), ...f, deleted_at: null, is_demo: demo ? 1 : 0, created_at: when, updated_at: when };
+      const e = { id: store.nextId('expenses'), ...f, client_op_id: opId || undefined, offline: input.offline && opId ? 1 : undefined, deleted_at: null, is_demo: demo ? 1 : 0, created_at: when, updated_at: when };
       store.table('expenses').push(e);
       audit(store, 'depense_ajoutee', 'expense', e.id, f);
       return copy(e);

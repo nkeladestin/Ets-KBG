@@ -124,7 +124,29 @@ function matches(search, ...fields) {
 const byName = (a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
 const copy = (o) => (o ? JSON.parse(JSON.stringify(o)) : o);
 
+/** Identifiant d'opération fourni par l'appareil (anti-doublon) : lettres, chiffres, tirets. */
+function clientOpId(v) {
+  const s = String(v || '').trim();
+  return /^[A-Za-z0-9-]{8,64}$/.test(s) ? s : null;
+}
+
+/**
+ * Date/heure d'une opération faite hors ligne (format local AAAA-MM-JJ HH:MM:SS).
+ * Acceptée si elle date de moins de 45 jours et n'est pas dans le futur ; sinon maintenant.
+ */
+function offlineWhen(v) {
+  const s = String(v || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(s)) return null;
+  const norm = s.replace('T', ' ') + (s.length === 16 ? ':00' : '');
+  const now = nowLocal();
+  const t = Date.parse(norm.replace(' ', 'T'));
+  const n = Date.parse(now.replace(' ', 'T'));
+  if (!Number.isFinite(t) || t > n + 5 * 60e3 || t < n - 45 * 86400e3) return null;
+  return norm;
+}
+
 module.exports = {
+  clientOpId, offlineWhen,
   UserError, nowLocal, todayLocal, isValidDate, addDays, periodBounds,
   v: { text, money, qty, id, bool, date },
   audit, fold, matches, byName, copy,
