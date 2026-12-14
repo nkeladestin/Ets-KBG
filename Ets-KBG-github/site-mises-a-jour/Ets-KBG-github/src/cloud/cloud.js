@@ -83,7 +83,11 @@ function friendly(err) {
  * state : { db (Store), paths, reopen(fn) }
  * connect(uri) -> Promise<{ client, db(name) }> (injectable pour les tests)
  */
-function createCloud(state, { connect = defaultConnect, log = () => {} } = {}) {
+function createCloud(state, { connect = defaultConnect, log = () => {}, debounceMs = DEBOUNCE_MS } = {}) {
+  // Vérifications automatiques uniquement : base simulée partagée entre processus
+  if (connect === defaultConnect && process.env.NODE_ENV === 'test' && process.env.KBG_FAKE_MONGO_MODULE && process.env.KBG_FAKE_MONGO_FILE) {
+    connect = require(process.env.KBG_FAKE_MONGO_MODULE).createFileMongo(process.env.KBG_FAKE_MONGO_FILE);
+  }
   const configFile = path.join(state.paths.dataDir, 'cloud-config.json');
   const syncFile = path.join(state.paths.dataDir, 'cloud-synchro.json');
   let config = readJsonSafe(configFile, { enabled: false, uri: '', dbName: 'ets_kbg' });
@@ -153,14 +157,14 @@ function createCloud(state, { connect = defaultConnect, log = () => {} } = {}) {
     }
   }
 
-  async function syncNow({ force = false } = {}) {
+  async function syncNow({ force = false, takeover = false } = {}) {
     if (!config.enabled || !config.uri) return { skipped: true, reason: 'désactivé' };
     if (status.running) return { skipped: true, reason: 'en cours' };
     status.running = true;
     status.lastAttemptAt = nowLocal();
     try {
       const db = await getDb();
-      await checkOwnership(db);
+      if (!takeover) await checkOwnership(db);
       const { changes, etat, etatHash, etatChanged, pending } = computeChanges();
       let sent = 0;
       for (const t of TABLES) {
@@ -178,7 +182,7 @@ function createCloud(state, { connect = defaultConnect, log = () => {} } = {}) {
         sync.hashes[t] = c.hashes;
         saveSync(); // progression gardée même si la suite échoue
       }
-      if (etatChanged || force) {
+      if (etatChanged || force || takeover) {
         await db.collection(STATE_COLLECTION).replaceOne(
           { _id: STATE_DOC }, { ...etat, updated_at: nowLocal() }, { upsert: true },
         );
@@ -203,7 +207,7 @@ function createCloud(state, { connect = defaultConnect, log = () => {} } = {}) {
     }
   }
 
-  function schedule(delay = DEBOUNCE_MS) {
+  function schedule(delay = debounceMs) {
     if (!config.enabled) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => { timer = null; syncNow(); }, delay);
@@ -377,6 +381,69 @@ function createCloud(state, { connect = defaultConnect, log = () => {} } = {}) {
     }
   }
 
+  /** Attend que tout soit envoyé (mode serveur : on répond après l'écriture dans Atlas). */
+  async function flush(maxWaitMs = 15000) {
+    const until = Date.now() + maxWaitMs;
+    for (;;) {
+      const r = await syncNow();
+      if (r && r.skipped && r.reason === 'en cours') {
+        if (Date.now() > until) return { pending: true };
+        await new Promise((res) => setTimeout(res, 80));
+        continue;
+      }
+      if (r && r.error) return r;
+      let pending = 0;
+      try { pending = computeChanges().pending; } catch (_) { pending = 0; }
+      if (!pending || Date.now() > until) return { ok: true, pending };
+    }
+  }
+
+  /** État « etat » tel qu'il est dans Atlas (ou null). */
+  async function readRemoteEtat() {
+    const db = await getDb();
+    return db.collection(STATE_COLLECTION).findOne({ _id: STATE_DOC });
+  }
+
+  /** Charge en mémoire tout le contenu d'Atlas (mode serveur ; pas de copie de sécurité). */
+  async function pullAll() { return restoreFromCloud(() => null); }
+
+  /**
+   * Le serveur en ligne devient le seul à écrire dans Atlas : nouvel identifiant
+   * d'installation (les anciens PC sont alors bloqués par le contrôle de propriété).
+   */
+  async function takeover(owner = 'render') {
+    state.db.tx(() => {
+      state.db.data.meta.install_id = crypto.randomUUID();
+      state.db.data.meta.cloud_owner = owner;
+      state.db.data.meta.cloud_owner_since = nowLocal();
+    });
+    const r = await syncNow({ takeover: true });
+    if (r && r.error) throw new UserError('Prise en main impossible : ' + r.error);
+    log('Cloud : le serveur en ligne est maintenant le seul à écrire dans la base.');
+    return { ok: true };
+  }
+
+  /**
+   * PC : dernier envoi complet, puis signale au serveur en ligne qu'il peut prendre la main.
+   * Ne fait rien si le PC n'est plus propriétaire de la base.
+   */
+  async function handOver() {
+    const r = await flush(60000);
+    if (r.error) throw new UserError(r.error);
+    if (r.pending) throw new UserError('envoi des dernières données incomplet');
+    const db = await getDb();
+    await checkOwnership(db);
+    await db.collection(STATE_COLLECTION).updateOne(
+      { _id: STATE_DOC, install_id: state.db.data.meta.install_id },
+      { $set: { handover_ready: { at: nowLocal(), install_id: state.db.data.meta.install_id } } },
+    );
+    config.enabled = false;           // le PC n'écrit plus jamais dans Atlas
+    config.handed_over_at = nowLocal();
+    saveConfig();
+    log('Cloud : dernières données envoyées, la main passe au serveur en ligne.');
+    return { ok: true };
+  }
+
   async function close() {
     if (timer) clearTimeout(timer);
     if (client) { try { await client.close(); } catch (_) { /* rien */ } }
@@ -385,7 +452,14 @@ function createCloud(state, { connect = defaultConnect, log = () => {} } = {}) {
   /** À appeler après chaque enregistrement local. */
   function onLocalChange() { schedule(); }
 
-  return { getStatus, configure, test, syncNow, schedule, remoteSummary, restoreFromCloud, onLocalChange, close, maskUri };
+  /** Graine secrète du lien permanent (dérivée de la connexion cloud ; jamais envoyée). */
+  function relaySeed() {
+    const p = parseUri(config.uri);
+    if (!p || !p.password) return null;
+    return crypto.createHash('sha256').update(`ets-kbg-relais-v1|${p.user}|${p.password}|${p.host}`).digest();
+  }
+
+  return { getStatus, configure, test, syncNow, schedule, remoteSummary, restoreFromCloud, onLocalChange, close, maskUri, relaySeed, flush, readRemoteEtat, pullAll, takeover, handOver, isHandedOver: () => !!config.handed_over_at, markHandedOver: () => { config.enabled = false; config.handed_over_at = nowLocal(); saveConfig(); }, pendingCount: () => { try { return computeChanges().pending; } catch (_) { return 0; } } };
 }
 
 function driverAvailable() {
