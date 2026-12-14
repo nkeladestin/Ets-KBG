@@ -1,0 +1,14 @@
+# Site de mises à jour d'Ets KBG sur Render.
+# Le service Render « Ets-KBG » est réglé ainsi (Settings) :
+#   Root Directory : (vide = racine du dépôt)
+#   Build Command  : npm install --no-save --no-package-lock serve@14 && node -e "<choix du site>"
+#                    -> cherche dans TOUT le dépôt les dossiers « site-mises-a-jour » et publie celui
+#                       dont latest.json a la version la plus récente (peu importe où le dossier a été déposé).
+#   Start Command  : npx serve -l tcp://0.0.0.0:$PORT _site
+# Adresse : https://ets-kbg.onrender.com (déjà réglée par défaut dans l'application)
+services:
+  - type: web
+    name: ets-kbg
+    runtime: node
+    buildCommand: npm install --no-save --no-package-lock serve@14 && node render-site.js
+    startCommand: npx serve -l tcp://0.0.0.0:$PORT _site
