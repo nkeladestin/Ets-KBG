@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ets KBG</title>
+  <link rel="icon" href="favicon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="theme-color" content="#1f7a4d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/receipt.css">
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">KBG</div>
+        <div>
+          <div class="brand-name" id="shop-name">Ets KBG</div>
+          <div class="brand-sub">Gestion de la boutique</div>
+        </div>
+      </div>
+      <nav id="nav" aria-label="Navigation principale">
+        <button data-view="dashboard">Tableau de bord</button>
+        <button data-view="sales">Ventes <kbd>F2</kbd></button>
+        <button data-view="products">Produits</button>
+        <button data-view="purchases">Achats</button>
+        <button data-view="customers">Clients</button>
+        <button data-view="expenses">Dépenses</button>
+        <button data-view="reports">Rapports</button>
+        <button data-view="settings">Paramètres</button>
+      </nav>
+      <div class="sidebar-foot-wrap">
+        <div class="sidebar-foot" id="demo-flag" hidden>Données de démonstration chargées</div>
+        <button class="cloud-flag" id="cloud-flag" hidden></button>
+        <div class="user-box" id="user-box">
+          <div><div class="user-name" id="user-name"></div><div class="user-role" id="user-role"></div></div>
+          <div class="user-actions"><button id="btn-mobile" title="Ouvrir sur un téléphone">Téléphone</button><button id="btn-account" title="Mon compte">Compte</button><button id="btn-logout" title="Se déconnecter">Quitter</button></div>
+        </div>
+      </div>
+    </aside>
+    <main id="main">
+      <div class="update-banner" id="update-banner" hidden></div>
+      <header class="page-head">
+        <h1 id="page-title">Tableau de bord</h1>
+        <div id="page-actions" class="page-actions"></div>
+      </header>
+      <section id="view" class="view" tabindex="-1"></section>
+    </main>
+  </div>
+
+  <div id="login-screen" class="login-screen" hidden>
+    <form id="login-form" class="login-card" novalidate>
+      <div class="brand-mark big" aria-hidden="true">KBG</div>
+      <h1 id="login-title">Ets KBG</h1>
+      <p class="muted small">Gestion de la boutique</p>
+      <div class="form-error hidden" id="login-error"></div>
+      <label class="field"><span>Identifiant</span><input name="username" autocomplete="username" autocapitalize="none" autofocus></label>
+      <label class="field"><span>Mot de passe</span><input name="password" type="password" autocomplete="current-password"></label>
+      <button class="btn primary big" type="submit">Se connecter</button>
+      <p class="help">Première connexion : admin / admin (changement obligatoire).</p>
+    </form>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <div id="print-area" aria-hidden="true"></div>
+
+  <script src="shared/units.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/receipt-render.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/mobile.js"></script>
+  <script src="js/views/dashboard.js"></script>
+  <script src="js/views/sales.js"></script>
+  <script src="js/views/products.js"></script>
+  <script src="js/views/purchases.js"></script>
+  <script src="js/views/customers.js"></script>
+  <script src="js/views/expenses.js"></script>
+  <script src="js/views/reports.js"></script>
+  <script src="js/views/settings.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

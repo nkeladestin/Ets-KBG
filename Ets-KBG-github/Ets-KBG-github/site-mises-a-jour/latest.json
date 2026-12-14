@@ -1,0 +1,8 @@
+{
+  "version": "2.6.0",
+  "file": "Ets-KBG-Setup-2.6.0.exe",
+  "sha256": "931c3bf20235afea02eec26d74e2e6fe5222200e0debc1e29b02e232389ed0ac",
+  "size": 23003924,
+  "date": "2026-12-14",
+  "notes": "Valorisation du stock : valeur au prix d'achat, valeur au prix de vente et marge potentielle (tableau de bord, Produits, Rapports, export CSV)."
+}
