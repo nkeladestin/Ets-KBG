@@ -1,0 +1,26 @@
+/* Ticket de caisse (aperçu et impression) — modèle DNK FAST FOOD */
+.tk { width: var(--w, 80mm); padding: 3mm 4mm 6mm; font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; margin: 0 auto; }
+.tk .c { text-align: center; }
+.tk .cat { font-size: 9pt; font-weight: bold; }
+.tk .nom { font-size: 15pt; font-weight: bold; line-height: 1.12; margin: 1px 0 2px; text-transform: uppercase; }
+.tk .small { font-size: 8pt; line-height: 1.25; }
+.tk .meta { margin-top: 4mm; font-size: 10pt; line-height: 1.5; }
+.tk .meta b { font-size: 11pt; }
+.tk hr { border: 0; margin: 4px 0; }
+.tk hr.solid { border-top: 1.2px solid #000; }
+.tk hr.dash { border-top: 1.2px dashed #000; }
+.tk .row { display: flex; align-items: baseline; font-size: 9pt; }
+.tk .row .des { flex: 1; }
+.tk .row .pu { width: 27%; text-align: right; }
+.tk .row .tot { width: 33%; text-align: right; white-space: nowrap; }
+.tk .hdr { font-weight: bold; padding: 2px 0; }
+.tk .item { font-size: 9pt; font-weight: bold; margin-top: 4px; text-transform: uppercase; }
+.tk .total { display: flex; align-items: center; justify-content: space-between; margin: 4px 0; }
+.tk .total .lbl { font-size: 10.5pt; font-weight: bold; white-space: nowrap; }
+.tk .total .amt { font-size: 11pt; font-weight: bold; text-align: right; line-height: 1.4; white-space: nowrap; }
+.tk .line { display: flex; justify-content: space-between; font-size: 9pt; margin: 2px 0; gap: 6px; }
+.tk .line span:last-child { text-align: right; }
+.tk .annul { border: 2px solid #000; margin: 3mm 0 1mm; padding: 2mm; text-align: center; }
+.tk .annul .t { font-size: 16pt; font-weight: bold; letter-spacing: 1px; }
+.tk .annul .s { font-size: 8.5pt; margin-top: 2px; }
+.tk .pied { margin-top: 5mm; font-size: 9pt; line-height: 1.3; }

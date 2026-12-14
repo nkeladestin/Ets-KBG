@@ -1,0 +1,8 @@
+{
+  "version": "2.5.0",
+  "file": "Ets-KBG-Setup-2.5.0.exe",
+  "sha256": "1e73449d1e038de237b74a069d099f42e064b616d2ecfbb30e1df8f5769854fc",
+  "size": 23004243,
+  "date": "2026-12-14",
+  "notes": "Mises à jour automatiques depuis Render ; accès mobile par lien ; stockage cloud MongoDB Atlas."
+}

@@ -1,0 +1,13 @@
+# Site de mises à jour d'Ets KBG sur Render (site statique gratuit, toujours disponible)
+# Render › New › Blueprint › choisir ce dépôt GitHub › Apply.
+# Adresse obtenue : https://ets-kbg.onrender.com (à reporter dans Ets KBG › Paramètres › Mises à jour si elle est différente)
+services:
+  - type: web
+    name: ets-kbg
+    runtime: static
+    buildCommand: echo "Site de mises a jour Ets KBG"
+    staticPublishPath: ./site-mises-a-jour
+    headers:
+      - path: /latest.json
+        name: Cache-Control
+        value: no-cache

@@ -1,0 +1,68 @@
+Ets KBG – Gestion de la boutique (version 2.3 : stockage cloud MongoDB Atlas + accès mobile par lien)
+==========================================================================
+
+INSTALLATION (une seule fois) – rien d'autre à installer
+1. Décompressez le ZIP (clic droit > Extraire tout), par exemple dans Documents ou sur le Bureau.
+   Node.js et le module MongoDB sont fournis (dossiers runtime et node_modules).
+2. Double-cliquez sur « INSTALLER - creer Ets KBG.exe.bat ».
+   -> raccourci « Ets KBG » sur le Bureau, puis lancement de l'application.
+   (On peut aussi lancer directement « Ets KBG.exe ».)
+   Si Windows demande l'autorisation du pare-feu pour Node.js, acceptez pour les réseaux
+   privés (accès depuis les téléphones).
+3. Si vous utilisiez une version précédente d'Ets KBG : vos données (Documents\Ets KBG) sont
+   reprises automatiquement. N'utilisez plus les anciennes versions.
+
+UTILISATION
+- Double-cliquez sur « Ets KBG » (Bureau) : l'application s'ouvre dans sa fenêtre.
+- Une icône KBG apparaît près de l'horloge : clic droit -> Ouvrir / Quitter.
+- Si l'exe ne fonctionne pas : « Lancer Ets KBG (secours).bat » (laisser la fenêtre noire ouverte),
+  puis ouvrir http://localhost:3860 dans le navigateur.
+
+PREMIÈRE CONNEXION
+- Identifiant : admin    Mot de passe : admin   (changement obligatoire)
+- Paramètres > Utilisateurs : un compte par personne. Rôles : Administrateur, Gérant, Caissier.
+  Le caissier ne voit que les ventes et les clients (il ne peut pas annuler une vente).
+
+STOCKAGE CLOUD (MongoDB Atlas) – à connecter vous-même, par exemple sur le cluster « Nkela Destin »
+Dans Ets KBG (compte admin) : Paramètres > Stockage cloud > « Saisie simple » :
+  - Nom du cluster : Nkela Destin (pour vous repérer)
+  - Adresse du cluster : dans Atlas > Connect > Drivers, la partie après « @ » et avant « / »
+    (ex. nkeladestin.ab1cd.mongodb.net)
+  - Utilisateur et mot de passe : un utilisateur de Atlas > Database Access
+    (rôle « Read and write to any database », ou readWrite sur la base ets_kbg)
+  - Nom de la base : gardez ets_kbg (données séparées des autres applications du cluster)
+  - « Tester la connexion », cocher « Activer la synchronisation », « Enregistrer ».
+Dans Atlas > Network Access, l'adresse IP de la boutique doit être autorisée (ou 0.0.0.0/0).
+Autre possibilité : copier « .env.example » en « .env » et y mettre MONGODB_URI.
+- Chaque opération est envoyée vers Atlas quelques secondes après. Sans Internet, la boutique
+  continue de fonctionner : les éléments « en attente » partent quand la connexion revient.
+  L'état est affiché en bas à gauche (Cloud : à jour / en attente / hors connexion).
+- NOUVEAU PC ou PANNE : installez Ets KBG, connectez-vous (admin/admin), Paramètres > Stockage
+  cloud : mêmes informations, synchronisation DÉCOCHÉE, Enregistrer, puis
+  « Restaurer depuis le cloud ». Ensuite cochez la synchronisation.
+
+IMPRESSION DU REÇU
+- Dans la fenêtre Ets KBG, le reçu part directement sur l'IMPRIMANTE PAR DÉFAUT de Windows :
+  mettez l'imprimante ticket par défaut (Paramètres Windows > Imprimantes).
+- Largeur 80 ou 58 mm et impression automatique après chaque vente : Paramètres > Boutique et reçu.
+- Pour choisir une autre imprimante ou faire un PDF : icône KBG > « Ouvrir dans le navigateur ».
+
+TÉLÉPHONE / TABLETTE (bouton « Téléphone » en bas à gauche, ou Paramètres > Accès mobile)
+- Dans la boutique : scannez le QR code « Lien Wi-Fi » (téléphone sur le même Wi-Fi que l'ordinateur).
+- Partout (4G, autre ville) : « Activer le lien Internet ». Ets KBG télécharge une seule fois l'outil
+  officiel de Cloudflare et affiche un lien https://….trycloudflare.com avec son QR code.
+  « Envoyer par WhatsApp » ou « Copier le lien » pour le partager.
+  Le lien change à chaque redémarrage : cochez « Activer automatiquement au démarrage » et
+  renvoyez le nouveau lien si besoin.
+- Chacun se connecte avec son identifiant (créez un compte Caissier par vendeur).
+- Sur le téléphone : menu du navigateur > « Ajouter à l'écran d'accueil » pour l'icône Ets KBG.
+- L'ordinateur de la boutique doit rester allumé avec Ets KBG lancé (icône KBG près de l'horloge).
+
+DONNÉES ET SAUVEGARDES
+- Données de travail : Documents\Ets KBG\donnees-ets-kbg.json
+- Sauvegarde automatique chaque jour (Documents\Ets KBG\sauvegardes) + copie dans Atlas.
+- Paramètres > Sauvegardes : créer, télécharger (clé USB), restaurer.
+- La chaîne de connexion Atlas (avec son mot de passe) est dans Documents\Ets KBG\cloud-config.json :
+  ne partagez pas ce fichier.
+
+RACCOURCIS : F2 = écran de vente.
