@@ -280,3 +280,12 @@ code.path { background: var(--surface-2); border: 1px solid var(--border); paddi
   .product-results { max-height: 40vh; }
   .toasts { left: 12px; right: 12px; bottom: 12px; max-width: none; }
 }
+
+/* Hors ligne */
+.net-bar { padding: 9px 28px; font-size: 14px; line-height: 1.5; border-bottom: 1px solid transparent; }
+.net-bar .btn { margin-left: 6px; }
+.net-bar.offline { background: #fff4e0; color: #7a4a00; border-color: #f3d39a; }
+.net-bar.sync { background: #e8f1ff; color: #1d4f91; border-color: #c4d9f7; }
+.net-bar.warn { background: #fdecec; color: #8a1f1f; border-color: #f2c2c2; }
+.badge.pending { background: #fff4e0; color: #7a4a00; }
+@media (max-width: 820px) { .net-bar { padding: 8px 14px; } }
