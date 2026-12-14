@@ -257,13 +257,13 @@
             <button class="btn" id="upd-check">Vérifier maintenant</button>
             ${u.status === 'prete' ? `<button class="btn primary" id="upd-install">Installer la version ${esc(u.ready_version)}</button>` : ''}
           </div>
-          <p class="help">Ets KBG vérifie toutes les 6 heures. Une nouvelle version est téléchargée en arrière-plan et son empreinte est contrôlée avant installation. Vos données ne sont jamais touchées.</p>
+          <p class="help">Ets KBG vérifie toutes les 30 minutes. Une nouvelle version est téléchargée en arrière-plan, son empreinte est contrôlée, puis elle s’installe toute seule dès que la caisse est libre (2 minutes sans opération). Les téléphones se rechargent automatiquement. Vos données ne sont jamais touchées.</p>
         </div>
         <form class="card" id="upd-form" novalidate>
           <h2>Réglages</h2>
           <label class="field"><span>Adresse du site de mises à jour (Render)</span>
             <input name="url" value="${esc(u.url)}" placeholder="https://ets-kbg.onrender.com" spellcheck="false"></label>
-          <label class="check mt"><input type="checkbox" name="auto_install" ${u.auto_install ? 'checked' : ''}> Installer automatiquement au prochain démarrage d’Ets KBG</label>
+          <label class="check mt"><input type="checkbox" name="auto_install" ${u.auto_install ? 'checked' : ''}> Installer automatiquement les mises à jour (recommandé)</label>
           <label class="check"><input type="checkbox" name="enabled" ${u.enabled ? 'checked' : ''}> Rechercher les mises à jour</label>
           <div class="row mt"><span class="spacer"></span><button class="btn primary" type="button" id="upd-save">Enregistrer</button></div>
         </form>

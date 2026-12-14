@@ -105,19 +105,35 @@
         const q = Units.parseQty(existing.qty) || 0;
         existing.qty = Units.qtyToInput(q + Units.QTY_SCALE);
       } else {
-        cart.items.push({ product, qty: '1' });
+        cart.items.push({ product, qty: '1', price: '' }); // price vide = prix du produit
       }
       renderCart();
       const row = $(`tr[data-id="${product.id}"] .qty-input`, root);
       if (row) { row.focus(); row.select(); }
     }
 
+    // Prix appliqué à la ligne : celui saisi par le caissier, sinon le prix du produit.
+    function priceOf(it) {
+      if (it.price === undefined || String(it.price).trim() === '') return it.product.sale_price;
+      const p = Units.parseMoney(it.price);
+      return p === null ? null : p;
+    }
+    function lineAmount(it) {
+      const q = Units.parseQty(it.qty); const p = priceOf(it);
+      return q !== null && q > 0 && p !== null && p > 0 ? Units.lineTotal(p, q) : null;
+    }
+    function priceNote(it) {
+      const p = priceOf(it);
+      if (p === null || p <= 0 || p === it.product.sale_price) return '';
+      const d = p - it.product.sale_price;
+      return `Prix produit ${App.money(it.product.sale_price)} · ${d < 0 ? 'rabais −' : 'hausse +'}${App.money(Math.abs(d))}`;
+    }
     function computeTotal() {
       let total = 0; let valid = true;
       for (const it of cart.items) {
-        const q = Units.parseQty(it.qty);
-        if (q === null || q <= 0) { valid = false; continue; }
-        total += Units.lineTotal(it.product.sale_price, q);
+        const a = lineAmount(it);
+        if (a === null) { valid = false; continue; }
+        total += a;
       }
       return { total, valid };
     }
@@ -125,6 +141,8 @@
     function lineProblem(it) {
       const q = Units.parseQty(it.qty);
       if (q === null || q <= 0) return 'Quantité invalide';
+      const p = priceOf(it);
+      if (p === null || p <= 0) return 'Prix invalide';
       if (!it.product.allow_fraction && q % Units.QTY_SCALE !== 0) return 'Vente à l’unité : nombre entier';
       if (!App.settings.allow_negative_stock && q > it.product.stock_qty) return `Stock disponible : ${App.qty(it.product.stock_qty)}`;
       return '';
@@ -137,18 +155,21 @@
         lines.innerHTML = '<div class="empty small">Le panier est vide.<br>Recherchez un produit à gauche pour l’ajouter.</div>';
       } else {
         lines.innerHTML = `
-          <table><thead><tr><th>Produit</th><th class="num">Qté</th><th class="num">Montant</th><th></th></tr></thead>
+          <table><thead><tr><th>Produit</th><th class="num">Qté</th><th class="num">Prix</th><th class="num">Montant</th><th></th></tr></thead>
           <tbody>${cart.items.map((it) => {
-            const q = Units.parseQty(it.qty);
             const problem = lineProblem(it);
+            const a = lineAmount(it);
+            const shown = it.price !== undefined && String(it.price).trim() !== '' ? it.price : Units.moneyToInput(it.product.sale_price);
             return `<tr data-id="${it.product.id}">
-              <td>${esc(it.product.name)}<div class="small muted">${App.money(it.product.sale_price)} / ${esc(it.product.unit)}</div>
+              <td>${esc(it.product.name)}<div class="small muted price-note">${priceNote(it) || `${App.money(it.product.sale_price)} / ${esc(it.product.unit)}`}</div>
                 <div class="small problem" style="color:var(--danger)">${esc(problem)}</div></td>
               <td class="num"><input class="qty-input" type="text" inputmode="decimal" value="${esc(it.qty)}" aria-invalid="${problem ? 'true' : 'false'}" aria-label="Quantité de ${esc(it.product.name)}"></td>
-              <td class="num line-total">${q !== null && q > 0 ? App.money(Units.lineTotal(it.product.sale_price, q)) : '—'}</td>
+              <td class="num"><input class="price-input ${priceNote(it) ? 'changed' : ''}" type="text" inputmode="decimal" value="${esc(shown)}" title="Prix pour cette vente seulement" aria-label="Prix de ${esc(it.product.name)} pour cette vente"></td>
+              <td class="num line-total">${a !== null ? App.money(a) : '—'}</td>
               <td><button class="btn small danger remove" title="Retirer l’article" aria-label="Retirer ${esc(it.product.name)}">×</button></td>
             </tr>`;
-          }).join('')}</tbody></table>`;
+          }).join('')}</tbody></table>
+          <div class="help">Le prix d’une ligne peut être modifié (rabais ou prix du jour plus élevé) : il ne vaut que pour cette vente, le prix du produit ne change pas.</div>`;
       }
       updateTotals();
     }
@@ -185,19 +206,25 @@
     });
     const linesEl = $('#cart-lines', root);
     linesEl.addEventListener('input', (e) => {
-      if (!e.target.classList.contains('qty-input')) return;
-      const id = Number(e.target.closest('tr').dataset.id);
-      const it = cart.items.find((x) => x.product.id === id);
-      it.qty = e.target.value;
-      const q = Units.parseQty(it.qty);
-      e.target.closest('tr').querySelector('.line-total').textContent = q !== null && q > 0 ? App.money(Units.lineTotal(it.product.sale_price, q)) : '—';
+      const isQty = e.target.classList.contains('qty-input');
+      const isPrice = e.target.classList.contains('price-input');
+      if (!isQty && !isPrice) return;
+      const tr = e.target.closest('tr');
+      const it = cart.items.find((x) => x.product.id === Number(tr.dataset.id));
+      if (isQty) it.qty = e.target.value; else it.price = e.target.value;
+      const a = lineAmount(it);
+      tr.querySelector('.line-total').textContent = a !== null ? App.money(a) : '—';
+      const note = priceNote(it);
+      tr.querySelector('.price-note').textContent = note || `${App.money(it.product.sale_price)} / ${it.product.unit}`;
+      tr.querySelector('.price-input').classList.toggle('changed', !!note);
       const problem = lineProblem(it);
       e.target.setAttribute('aria-invalid', problem ? 'true' : 'false');
-      e.target.closest('tr').querySelector('.problem').textContent = problem;
+      tr.querySelector('.problem').textContent = problem;
       updateTotals();
     });
+    linesEl.addEventListener('focusin', (e) => { if (e.target.classList.contains('price-input')) e.target.select(); });
     linesEl.addEventListener('keydown', (e) => {
-      if (e.target.classList.contains('qty-input') && e.key === 'Enter') { e.preventDefault(); renderCart(); search.focus(); }
+      if ((e.target.classList.contains('qty-input') || e.target.classList.contains('price-input')) && e.key === 'Enter') { e.preventDefault(); renderCart(); search.focus(); }
     });
     App.on(linesEl, 'click', '.remove', (e, btn) => {
       const id = Number(btn.closest('tr').dataset.id);
@@ -230,7 +257,11 @@
       validateBtn.disabled = true;
       try {
         const sale = await App.api('sales:create', {
-          items: cart.items.map((it) => ({ product_id: it.product.id, qty: it.qty })),
+          // le prix n'est envoyé que s'il diffère de celui du produit
+          items: cart.items.map((it) => {
+            const p = priceOf(it);
+            return p !== it.product.sale_price ? { product_id: it.product.id, qty: it.qty, unit_price: it.price } : { product_id: it.product.id, qty: it.qty };
+          }),
           payment_method: cart.payment_method,
           amount_paid: cart.payment_method === 'especes' ? cart.amount_paid : null,
           payment_note: cart.payment_method === 'especes' ? '' : cart.payment_note,
@@ -341,7 +372,9 @@
             <div class="table-wrap"><table>
               <thead><tr><th>Produit</th><th class="num">Qté</th><th class="num">Prix</th><th class="num">Montant</th></tr></thead>
               <tbody>${sale.items.map((it) => `<tr><td>${esc(it.product_name)}</td><td class="num">${App.qty(it.qty)} ${esc(it.unit)}</td>
-                <td class="num">${App.money(it.unit_price)}</td><td class="num">${App.money(it.line_total)}</td></tr>`).join('')}</tbody>
+                <td class="num">${App.money(it.unit_price)}${it.catalog_price !== undefined && it.catalog_price !== it.unit_price
+                  ? `<div class="small muted">prix produit ${App.money(it.catalog_price)} (${it.unit_price < it.catalog_price ? 'rabais' : 'hausse'})</div>` : ''}</td>
+                <td class="num">${App.money(it.line_total)}</td></tr>`).join('')}</tbody>
               <tfoot><tr><td colspan="3">Total</td><td class="num">${App.money(sale.total)}</td></tr></tfoot>
             </table></div>
           </div>

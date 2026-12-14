@@ -60,6 +60,14 @@
             <div class="card stat ${cls(p.net_profit)}"><div class="label">Bénéfice estimé (période)</div><div class="value">${App.money(p.net_profit)}</div>
               <div class="hint">Marge estimée ${App.money(p.gross_margin)} − dépenses</div></div>
           </div>
+          <div class="grid grid-3 mt">
+            <div class="card stat"><div class="label">Valeur du stock au prix d’achat</div><div class="value">${App.money(d.stock_value.value_cost)}</div>
+              <div class="hint">Ce que le stock actuel vous a coûté${d.stock_value.no_cost_count ? ` · ${d.stock_value.no_cost_count} produit(s) sans prix d’achat` : ''}</div></div>
+            <div class="card stat"><div class="label">Valeur du stock au prix de vente</div><div class="value">${App.money(d.stock_value.value_sale)}</div>
+              <div class="hint">Ce qu’il rapporterait s’il était tout vendu</div></div>
+            <div class="card stat ${cls(d.stock_value.margin)}"><div class="label">Marge potentielle sur le stock</div><div class="value">${App.money(d.stock_value.margin)}</div>
+              <div class="hint">${App.can('rapports.voir') ? '<a href="#" id="dash-valo">Voir le détail</a>' : 'Prix de vente − prix d’achat'}</div></div>
+          </div>
           <div class="grid grid-2 mt">
             <div class="card">
               <div class="row"><h2>Produits en stock faible ou en rupture</h2><span class="spacer"></span>
@@ -89,6 +97,8 @@
               <p class="help">Le détail des règles de calcul est expliqué dans l’écran Rapports.</p>
             </div>
           </div>`;
+        const dv = App.$('#dash-valo');
+        if (dv) dv.addEventListener('click', (e) => { e.preventDefault(); App.navigate('reports', { section: 'valorisation' }); });
         const dc = App.$('#dash-cloud');
         if (dc) dc.addEventListener('click', () => App.navigate('settings', { section: 'cloud' }));
         const low = App.$('#dash-low');

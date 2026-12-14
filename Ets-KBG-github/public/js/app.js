@@ -179,12 +179,41 @@
       banner.hidden = false;
       banner.innerHTML = `<span><strong>Nouvelle version ${esc(u.ready_version)}</strong> prête à installer${u.notes ? ' — ' + esc(u.notes.split('\n')[0]) : ''}.</span>
         <button class="btn small primary" id="upd-now">Installer maintenant</button>
-        <span class="small muted">${u.auto_install ? 'Sinon, elle s’installera au prochain démarrage.' : ''}</span>`;
+        <span class="small muted">${u.auto_install ? 'Sinon, elle s’installera toute seule dès que la caisse est libre (2 minutes sans opération).' : ''}</span>`;
       $('#upd-now').addEventListener('click', () => App.installUpdate(u.ready_version));
     } catch (_) { banner.hidden = true; }
   }
   App.refreshUpdateBanner = refreshUpdateBanner;
   let updateTimer = null;
+
+  // Surveillance de la version du serveur : après une mise à jour (sur le PC de la boutique),
+  // chaque écran ouvert — PC ou téléphone — se recharge tout seul sur la nouvelle version.
+  let loadedVersion = null;
+  let offlineSince = null;
+  async function watchVersion() {
+    try {
+      const r = await fetch('/api/version?t=' + Date.now(), { cache: 'no-store' });
+      const v = (await r.json()).version;
+      if (!loadedVersion) loadedVersion = v;
+      const bar = $('#update-banner');
+      if (offlineSince && bar.dataset.offline) { bar.hidden = true; delete bar.dataset.offline; }
+      offlineSince = null;
+      if (v && v !== loadedVersion) {
+        bar.hidden = false;
+        bar.innerHTML = `<span><strong>Ets KBG a été mis à jour (version ${esc(v)}).</strong> Rechargement…</span>`;
+        setTimeout(() => window.location.reload(), 1500);
+      }
+    } catch (_) {
+      offlineSince = offlineSince || Date.now();
+      if (Date.now() - offlineSince > 8000) {
+        const bar = $('#update-banner');
+        bar.hidden = false; bar.dataset.offline = '1';
+        bar.innerHTML = '<span><strong>Serveur Ets KBG momentanément indisponible</strong> (mise à jour en cours ou ordinateur éteint). Reconnexion automatique…</span>';
+      }
+    }
+  }
+  watchVersion();
+  setInterval(watchVersion, 20000);
 
   // ---------------------------------------------------------------- démarrage
   async function start() {
@@ -212,7 +241,7 @@
     await refreshCloudFlag();
     refreshUpdateBanner();
     if (updateTimer) clearInterval(updateTimer);
-    updateTimer = setInterval(refreshUpdateBanner, 10 * 60e3);
+    updateTimer = setInterval(refreshUpdateBanner, 60e3);
     if (cloudTimer) clearInterval(cloudTimer);
     cloudTimer = setInterval(refreshCloudFlag, 20000);
     App.navigate(allowed('dashboard') ? 'dashboard' : 'sales');

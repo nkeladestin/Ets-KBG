@@ -22,7 +22,7 @@ const { createUpdater } = require('./src/update/updater');
 const backup = require('./src/services/backup');
 const { UserError } = require('./src/services/common');
 
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.8.0';
 
 // ------------------------------------------------------------------ fichier .env (facultatif)
 // MONGODB_URI=mongodb+srv://...   MONGODB_DB=ets_kbg   PORT=3860
@@ -125,8 +125,9 @@ function openFolder(dir) {
 }
 
 const tunnel = createTunnel({ dataDir: DATA, port: PORT, log, binary: process.env.KBG_CLOUDFLARED || null });
+let lastActivity = 0; // dernière action d'un utilisateur (vente, saisie…) : la mise à jour attend un moment calme
 const updater = createUpdater({
-  dataDir: DATA, currentVersion: APP_VERSION, log,
+  dataDir: DATA, currentVersion: APP_VERSION, log, lastActivity: () => lastActivity,
   onExit: () => { cloud.syncNow().catch(() => {}).finally(() => process.exit(0)); },
 });
 const handlers = buildHandlers(state, { cloud, tunnel, updater, lanUrls, openFolder, version: APP_VERSION });
@@ -266,6 +267,8 @@ async function handle(req, res) {
     const [perm, fn] = entry;
     if (user.must_change && !MUST_CHANGE_ALLOWED.has(call[1])) return send(res, 403, { error: 'Changez d’abord votre mot de passe.', must_change: true });
     if (perm && !state.services.users.can(user, perm)) return send(res, 403, { error: 'Vous n’avez pas l’autorisation de faire cette opération.' });
+    // Les interrogations automatiques (état du cloud, des mises à jour…) ne comptent pas comme activité
+    if (!/:(status|info|get)$/.test(call[1])) lastActivity = Date.now();
     const body = await readBody(req);
     const data = await fn(body && body.payload !== undefined ? body.payload : null, user);
     return send(res, 200, { ok: true, data: data === undefined ? null : data });

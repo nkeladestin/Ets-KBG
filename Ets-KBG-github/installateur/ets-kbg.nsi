@@ -3,7 +3,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !define APPNAME "Ets KBG"
-!define VERSION "2.5.0"
+!define VERSION "2.8.0"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\EtsKBG"
 
 Name "${APPNAME}"
@@ -13,7 +13,7 @@ InstallDirRegKey HKCU "Software\EtsKBG" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "Ets KBG – Gestion de la boutique"
-VIProductVersion "2.5.0.0"
+VIProductVersion "2.8.0.0"
 VIAddVersionKey "ProductName" "Ets KBG"
 VIAddVersionKey "FileDescription" "Installation d'Ets KBG"
 VIAddVersionKey "FileVersion" "${VERSION}"

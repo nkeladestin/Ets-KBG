@@ -7,10 +7,11 @@
  *                               "sha256": "…", "size": 23000000, "notes": "…", "date": "…" }
  *   <adresse>/<file>       →  l'installateur
  *
- * L'application vérifie au démarrage puis toutes les 6 heures. Si une version
+ * L'application vérifie au démarrage puis toutes les 30 minutes. Si une version
  * plus récente existe, l'installateur est téléchargé en arrière-plan et son
- * empreinte SHA-256 est contrôlée. L'administrateur clique « Installer », ou
- * l'installation se fait toute seule au prochain démarrage (option).
+ * empreinte SHA-256 est contrôlée, puis il est installé AUTOMATIQUEMENT dès que
+ * personne n'a utilisé Ets KBG depuis 2 minutes (pour ne pas couper une vente),
+ * et au plus tard 30 minutes après. Les téléphones rechargent la page tout seuls.
  * L'installateur ferme Ets KBG, met à jour les fichiers (les données ne sont
  * pas touchées) et relance l'application.
  */
@@ -23,7 +24,9 @@ const { spawn } = require('child_process');
 const { UserError, nowLocal } = require('../services/common');
 
 const DEFAULT_URL = 'https://ets-kbg.onrender.com';
-const CHECK_EVERY = 6 * 3600e3;
+const CHECK_EVERY = 30 * 60e3;
+const IDLE_BEFORE_INSTALL = 2 * 60e3;   // aucune activité depuis 2 min
+const MAX_WAIT_INSTALL = 30 * 60e3;     // installation forcée au bout de 30 min
 
 /** Compare deux versions « 2.10.1 » ; renvoie >0 si a est plus récente. */
 function compareVersions(a, b) {
@@ -70,15 +73,20 @@ function get(url, { json = false, dest = null, timeout = 90000, redirects = 5 } 
   });
 }
 
-function createUpdater({ dataDir, currentVersion, log = () => {}, onExit = () => process.exit(0), fetchFn = get, spawnFn = spawn, platform = process.platform }) {
+function createUpdater({ dataDir, currentVersion, log = () => {}, onExit = () => process.exit(0), fetchFn = get, spawnFn = spawn, platform = process.platform, lastActivity = () => 0, now = () => Date.now() }) {
   const dir = path.join(dataDir, 'mises-a-jour');
   const configFile = path.join(dataDir, 'mises-a-jour.json');
   let config = { url: process.env.KBG_UPDATE_URL || DEFAULT_URL, auto_install: true, enabled: true };
   try { config = { ...config, ...JSON.parse(fs.readFileSync(configFile, 'utf8')) }; } catch (_) { /* défaut */ }
+  // Depuis la 2.7.0, l'installation automatique est toujours active (demande de la boutique).
+  if (!config.schema || config.schema < 2) { config.auto_install = true; config.enabled = true; config.schema = 2; }
   const st = {
     status: 'a_jour', latest: null, notes: '', checked_at: null, error: null, ready_file: null, running: false,
   };
   let timer = null;
+  let pendingSince = null;
+  let installTimer = null;
+  let installing = false;
 
   const saveConfig = () => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(configFile, JSON.stringify(config, null, 1)); };
   const base = () => String(config.url || '').replace(/\/+$/, '');
@@ -127,6 +135,7 @@ function createUpdater({ dataDir, currentVersion, log = () => {}, onExit = () =>
         st.ready_file = dest;
         log(`Mise à jour ${m.version} téléchargée et vérifiée.`);
       }
+      if (st.status === 'prete') scheduleAutoInstall();
     } catch (err) {
       st.status = 'erreur';
       const m = String(err.message || err);
@@ -140,8 +149,30 @@ function createUpdater({ dataDir, currentVersion, log = () => {}, onExit = () =>
     return info();
   }
 
+  /** Installation automatique dès que la caisse est inactive (ou au bout de 30 min). */
+  function scheduleAutoInstall() {
+    if (!config.auto_install || platform !== 'win32' || installTimer || installing) return;
+    pendingSince = pendingSince || now();
+    installTimer = setInterval(tryAutoInstall, 15000);
+    if (installTimer.unref) installTimer.unref();
+  }
+
+  /** Installe si la caisse est libre depuis 2 min, ou si l'attente dépasse 30 min. Renvoie true si lancé. */
+  function tryAutoInstall() {
+    if (!config.auto_install || platform !== 'win32' || installing) return false;
+    if (!readyInstaller()) { if (installTimer) clearInterval(installTimer); installTimer = null; return false; }
+    pendingSince = pendingSince || now();
+    const idle = now() - (lastActivity() || 0) >= IDLE_BEFORE_INSTALL;
+    const tooLong = now() - pendingSince >= MAX_WAIT_INSTALL;
+    if (!idle && !tooLong) return false;
+    if (installTimer) clearInterval(installTimer);
+    installTimer = null;
+    try { install(); return true; } catch (e) { log('Mises à jour : ' + e.message); return false; }
+  }
+
   /** Lance l'installateur en mode silencieux ; il ferme puis relance Ets KBG. */
   function install() {
+    if (installing) return { installing: true };
     const ready = readyInstaller();
     if (!ready) throw new UserError('Aucune mise à jour prête à installer.');
     if (platform !== 'win32') throw new UserError('L’installation automatique fonctionne sur l’ordinateur Windows de la boutique.');
@@ -149,6 +180,7 @@ function createUpdater({ dataDir, currentVersion, log = () => {}, onExit = () =>
     // d'Ets KBG, qu'il doit fermer avant de remplacer les fichiers.
     const child = spawnFn('cmd.exe', ['/c', 'start', '""', ready.path, '/S'], { detached: true, stdio: 'ignore', windowsHide: true });
     if (child && child.unref) child.unref();
+    installing = true;
     log(`Installation de la version ${ready.version}…`);
     setTimeout(onExit, 1500);
     return { installing: ready.version };
@@ -168,7 +200,7 @@ function createUpdater({ dataDir, currentVersion, log = () => {}, onExit = () =>
   function configure(input = {}) {
     const url = String(input.url || '').trim().replace(/\/+$/, '');
     if (url && !/^https:\/\/[^\s/]+(\/[^\s]*)?$/.test(url)) throw new UserError('Adresse du site de mises à jour invalide (ex. https://ets-kbg.onrender.com).');
-    config = { url: url || DEFAULT_URL, auto_install: !!input.auto_install, enabled: input.enabled !== false };
+    config = { url: url || DEFAULT_URL, auto_install: input.auto_install !== false, enabled: input.enabled !== false, schema: 2 };
     saveConfig();
     return info();
   }
@@ -179,17 +211,19 @@ function createUpdater({ dataDir, currentVersion, log = () => {}, onExit = () =>
       current: currentVersion, latest: st.latest, notes: ready ? ready.notes || st.notes : st.notes,
       status: ready ? 'prete' : st.status, ready_version: ready ? ready.version : null,
       checked_at: st.checked_at, error: st.error, url: config.url, auto_install: !!config.auto_install, enabled: !!config.enabled,
+      installing, auto_install_in: ready && config.auto_install && platform === 'win32' ? 'des que la caisse est libre' : null,
     };
   }
 
   function start() {
-    const t = setTimeout(() => check().catch(() => {}), 20000);
+    const t = setTimeout(() => check().catch(() => {}), 15000);
     if (t.unref) t.unref();
     timer = setInterval(() => check().catch(() => {}), CHECK_EVERY);
+    if (readyInstaller()) scheduleAutoInstall();
     if (timer.unref) timer.unref();
   }
 
-  return { check, install, installPendingAtStartup, configure, info, start, compareVersions };
+  return { check, install, installPendingAtStartup, tryAutoInstall, configure, info, start, compareVersions };
 }
 
 module.exports = { createUpdater, compareVersions, DEFAULT_URL };

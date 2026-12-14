@@ -3,7 +3,7 @@
  * Publie une nouvelle version sur le site de mises à jour (Render).
  *   node scripts/publier-version.js chemin\Ets-KBG-Setup-2.6.0.exe "Nouveautés : …"
  * Puis envoyez le dépôt sur GitHub : Render met le site à jour tout seul,
- * et chaque Ets KBG installé se met à jour dans les 6 heures.
+ * et chaque Ets KBG installé se met à jour tout seul dans les 30 minutes.
  */
 const fs = require('fs');
 const path = require('path');

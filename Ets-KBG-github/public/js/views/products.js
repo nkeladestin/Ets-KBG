@@ -35,6 +35,7 @@
           </select>
           <span class="spacer"></span><span class="small muted" id="p-count"></span>
         </div>
+        <div id="p-value"></div>
         <div id="p-list"></div>`;
       $('#p-filter', container).value = filter;
       let timer;
@@ -45,6 +46,18 @@
         const list = await App.api('products:list', { filter, search });
         const target = $('#p-list', container);
         $('#p-count', container).textContent = `${list.length} produit(s)`;
+        const val = (price, q) => Units.lineTotal(price || 0, Math.max(q || 0, 0));
+        const tCost = list.reduce((a, p) => a + (p.archived ? 0 : val(p.purchase_price, p.stock_qty)), 0);
+        const tSale = list.reduce((a, p) => a + (p.archived ? 0 : val(p.sale_price, p.stock_qty)), 0);
+        $('#p-value', container).innerHTML = list.length && filter !== 'archives' ? `
+          <div class="grid grid-3" style="margin-bottom:12px">
+            <div class="card stat"><div class="label">Valeur du stock au prix d’achat</div><div class="value">${App.money(tCost)}</div>
+              <div class="hint">${search || filter !== 'actifs' ? 'Produits affichés' : 'Tous les produits actifs'}</div></div>
+            <div class="card stat"><div class="label">Valeur du stock au prix de vente</div><div class="value">${App.money(tSale)}</div>
+              <div class="hint">Si tout le stock est vendu</div></div>
+            <div class="card stat ${tSale - tCost < 0 ? 'negative' : 'positive'}"><div class="label">Marge potentielle</div><div class="value">${App.money(tSale - tCost)}</div>
+              <div class="hint">Prix de vente − prix d’achat</div></div>
+          </div>` : '';
         if (!list.length) {
           const nothingAtAll = !search && filter === 'actifs' && canEdit;
           target.innerHTML = `<div class="card">${nothingAtAll
@@ -57,7 +70,7 @@
         target.innerHTML = `
           <div class="table-wrap"><table>
             <thead><tr><th>Produit</th><th>Catégorie</th><th>Unité</th><th class="num">Coût moyen</th><th class="num">Prix de vente</th>
-              <th class="num">Stock</th><th class="num">Seuil</th><th>État</th><th></th></tr></thead>
+              <th class="num">Stock</th><th class="num">Seuil</th><th class="num">Valeur (achat)</th><th class="num">Valeur (vente)</th><th>État</th><th></th></tr></thead>
             <tbody>${list.map((p) => `
               <tr data-id="${p.id}">
                 <td class="name-col"><strong>${esc(p.name)}</strong></td>
@@ -67,6 +80,8 @@
                 <td class="num">${App.money(p.sale_price)}</td>
                 <td class="num"><strong>${App.qty(p.stock_qty)}</strong></td>
                 <td class="num">${App.qty(p.alert_qty)}</td>
+                <td class="num">${App.money(val(p.purchase_price, p.stock_qty))}</td>
+                <td class="num">${App.money(val(p.sale_price, p.stock_qty))}</td>
                 <td>${p.archived ? '<span class="badge grey">Archivé</span>' : App.stockBadge(p)}</td>
                 <td class="actions-col"><div class="actions">
                   ${!canEdit ? '' : p.archived

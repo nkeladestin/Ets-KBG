@@ -1,8 +1,8 @@
 {
-  "version": "2.5.0",
-  "file": "Ets-KBG-Setup-2.5.0.exe",
-  "sha256": "1e73449d1e038de237b74a069d099f42e064b616d2ecfbb30e1df8f5769854fc",
-  "size": 23004243,
+  "version": "2.8.0",
+  "file": "Ets-KBG-Setup-2.8.0.exe",
+  "sha256": "7b42e142f3a117ef07df8c5c7fa83eceb1bb2741659d4a1be05c6fe9a4d86988",
+  "size": 23000157,
   "date": "2026-12-14",
-  "notes": "Mises à jour automatiques depuis Render ; accès mobile par lien ; stockage cloud MongoDB Atlas."
+  "notes": "Prix modifiable pendant la vente (rabais ou prix du jour plus élevé), pour cette vente seulement : le prix du produit ne change pas ; total et monnaie à rendre calculés sur le prix réel ; écarts tracés et affichés dans les rapports."
 }

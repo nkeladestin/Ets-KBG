@@ -92,6 +92,7 @@ function buildHandlers(state, ctx) {
     'expenses:categories': ['depenses.gerer', () => S().expenses.categories()],
 
     'reports:summary': ['rapports.voir', (p) => S().reports.summary(period(p))],
+    'reports:stockValuation': ['rapports.voir', () => S().reports.stockValuation()],
     'reports:topProducts': ['rapports.voir', (p) => S().reports.topProducts(period(p), P(p).limit)],
     'reports:export': ['rapports.voir', (p) => S().reports.exportCsv(String(P(p).kind), period(p), S())],
     'stock:export': ['produits.gerer', () => S().reports.exportCsv('stock', period({}), S())],

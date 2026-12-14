@@ -68,6 +68,25 @@ async function test(name, fn) { try { await fn(); results.push([true, name]); } 
     assert.equal(u.installPendingAtStartup(), true);
     assert.ok(spawned);
   });
+  await test('Installation automatique : attend que la caisse soit libre (2 min), sinon 30 min max', () => {
+    let spawned = 0; let t = 1_000_000; let activity = t;
+    const u = createUpdater({ dataDir: dir, currentVersion: '2.5.0', platform: 'win32', now: () => t, lastActivity: () => activity,
+      spawnFn: () => { spawned++; return { unref() {} }; }, onExit: () => {} });
+    assert.equal(u.tryAutoInstall(), false);           // vente en cours : on attend
+    t += 60e3; activity = t - 30e3;
+    assert.equal(u.tryAutoInstall(), false);           // activité il y a 30 s
+    t += 3 * 60e3;                                      // plus rien depuis 3 min
+    assert.equal(u.tryAutoInstall(), true);
+    assert.equal(spawned, 1);
+    assert.equal(u.tryAutoInstall(), false);           // pas deux installations
+    let s2 = 0; let t2 = 5_000_000;
+    const busy = createUpdater({ dataDir: dir, currentVersion: '2.5.0', platform: 'win32', now: () => t2, lastActivity: () => t2,
+      spawnFn: () => { s2++; return { unref() {} }; }, onExit: () => {} });
+    assert.equal(busy.tryAutoInstall(), false);
+    t2 += 31 * 60e3;                                    // caisse toujours occupée, mais 31 min d'attente
+    assert.equal(busy.tryAutoInstall(), true);
+    assert.equal(s2, 1);
+  });
   await test('Après mise à jour (version installée = 9.0.0) : plus rien en attente', async () => {
     const u = createUpdater({ dataDir: dir, currentVersion: '9.0.0', platform: 'win32', spawnFn: () => { throw new Error('ne doit pas installer'); } });
     assert.equal(u.installPendingAtStartup(), false);

@@ -24,9 +24,12 @@ module.exports = function salesService(store, { settings }) {
   const get = (saleId) => decorate(getRef(saleId));
 
   /**
-   * Enregistre une vente. Le prix et le coût sont lus dans les données
-   * (jamais fournis par l'interface). Tout ou rien : si une ligne échoue,
-   * rien n'est enregistré et le stock n'est pas modifié.
+   * Enregistre une vente. Le coût est toujours lu dans les données. Le prix de
+   * vente aussi, SAUF si le caissier a saisi un autre prix pour cette ligne
+   * (prix négocié à la baisse, ou prix du jour plus élevé) : ce prix ne vaut
+   * que pour cette vente, le prix du produit n'est jamais modifié. Le prix du
+   * catalogue est gardé sur la ligne et l'écart est tracé dans l'historique.
+   * Tout ou rien : si une ligne échoue, rien n'est enregistré.
    */
   function create(input = {}, { at = null, demo = false } = {}) {
     const lines = Array.isArray(input.items) ? input.items : [];
@@ -47,21 +50,31 @@ module.exports = function salesService(store, { settings }) {
         if (!product) throw new UserError('Un produit du panier est introuvable.');
         if (product.archived) throw new UserError(`Le produit « ${product.name} » est archivé et ne peut plus être vendu.`);
         const q = v.qty(line.qty, `Quantité de ${product.name}`, { fraction: !!product.allow_fraction });
-        const prev = merged.get(pid);
-        merged.set(pid, { product, qty: (prev ? prev.qty : 0) + q });
+        let price = product.sale_price;
+        if (line.unit_price !== undefined && line.unit_price !== null && String(line.unit_price).trim() !== '') {
+          price = v.money(line.unit_price, `Prix de ${product.name}`);
+          if (price <= 0) throw new UserError(`Le prix de « ${product.name} » doit être supérieur à 0.`);
+        }
+        const key = `${pid}|${price}`;
+        const prev = merged.get(key);
+        merged.set(key, { product, price, qty: (prev ? prev.qty : 0) + q });
       }
+      // Contrôle du stock sur la quantité totale par produit (toutes lignes confondues)
+      const perProduct = new Map();
+      for (const m of merged.values()) perProduct.set(m.product.id, (perProduct.get(m.product.id) || 0) + m.qty);
       let total = 0;
       const items = [];
-      for (const { product, qty } of merged.values()) {
-        if (!allowNegative && qty > product.stock_qty) {
+      for (const { product, price, qty } of merged.values()) {
+        const totalQty = perProduct.get(product.id);
+        if (!allowNegative && totalQty > product.stock_qty) {
           throw new UserError(
             `Stock insuffisant pour « ${product.name} » : ${Units.formatQty(product.stock_qty)} ${product.unit} disponible(s), `
-            + `${Units.formatQty(qty)} demandé(s).`,
+            + `${Units.formatQty(totalQty)} demandé(s).`,
           );
         }
-        const lineTotal = Units.lineTotal(product.sale_price, qty);
+        const lineTotal = Units.lineTotal(price, qty);
         total += lineTotal;
-        items.push({ product, qty, lineTotal });
+        items.push({ product, price, qty, lineTotal });
       }
       if (total > Units.MAX_MONEY) throw new UserError('Montant total trop élevé.');
 
@@ -78,7 +91,9 @@ module.exports = function salesService(store, { settings }) {
         cancelled_at: null, cancel_reason: null, is_demo: demo ? 1 : 0, printed: [],
         items: items.map((it, i) => ({
           id: i + 1, product_id: it.product.id, product_name: it.product.name, unit: it.product.unit, qty: it.qty,
-          unit_price: it.product.sale_price, unit_cost: it.product.purchase_price, line_total: it.lineTotal,
+          unit_price: it.price, catalog_price: it.product.sale_price, unit_cost: it.product.purchase_price, line_total: it.lineTotal,
+          // écart total par rapport au prix catalogue (négatif = rabais, positif = hausse)
+          price_diff: it.lineTotal - Units.lineTotal(it.product.sale_price, it.qty),
         })),
       };
       store.table('sales').push(sale);
@@ -88,6 +103,13 @@ module.exports = function salesService(store, { settings }) {
         });
       }
       audit(store, 'vente_enregistree', 'sale', saleId, { numero: saleNumber(saleId), total });
+      const changed = sale.items.filter((it) => it.unit_price !== it.catalog_price);
+      if (changed.length) {
+        audit(store, 'prix_modifie_vente', 'sale', saleId, {
+          numero: saleNumber(saleId),
+          lignes: changed.map((it) => ({ produit: it.product_name, prix_catalogue: it.catalog_price, prix_vente: it.unit_price, ecart: it.price_diff })),
+        });
+      }
       return decorate(sale);
     });
   }

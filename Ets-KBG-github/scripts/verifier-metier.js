@@ -153,12 +153,74 @@ test('Rapport : CA, marge estimée et bénéfice', () => {
   assert.equal(r.cancelled_count, 2);
   const top = s.reports.topProducts({ from: todayLocal(), to: todayLocal() });
   assert.equal(top[0].name, 'Riz');
-  for (const kind of ['resume', 'ventes', 'lignes_ventes', 'achats', 'depenses', 'top_produits', 'stock']) {
+  for (const kind of ['resume', 'ventes', 'lignes_ventes', 'achats', 'depenses', 'top_produits', 'stock', 'valorisation']) {
     const out = s.reports.exportCsv(kind, { from: todayLocal(), to: todayLocal() }, s);
     assert.ok(out.content.startsWith('﻿'));
     assert.ok(out.filename.endsWith('.csv'));
   }
   throwsUser(() => s.reports.summary({ from: '2026-12-31', to: '2026-01-01' }), /avant/);
+});
+
+test('Prix modifié à la caisse : rabais et hausse pour cette vente seulement', () => {
+  const prixProduit = s.products.get(riz.id).sale_price;          // 2 800 FC le kg
+  const stockAvant = s.products.get(riz.id).stock_qty;
+  // Baisse : 2 kg vendus à 2 500 FC au lieu de 2 800 ; client donne 10 000 FC
+  const baisse = s.sales.create({ items: [{ product_id: riz.id, qty: '2', unit_price: '2500' }], payment_method: 'especes', amount_paid: '10000' });
+  assert.equal(baisse.total, 500000);
+  assert.equal(baisse.change_due, 500000);                      // 5 000 FC rendus (et non 4 400)
+  assert.equal(baisse.items[0].unit_price, 250000);
+  assert.equal(baisse.items[0].catalog_price, prixProduit);
+  assert.equal(baisse.items[0].price_diff, -60000);             // rabais 600 FC
+  // Hausse : 1 kg vendu 3 000 FC ; le client donne 3 000 : rien à rendre
+  const hausse = s.sales.create({ items: [{ product_id: riz.id, qty: '1', unit_price: '3000' }], payment_method: 'especes', amount_paid: '3000' });
+  assert.equal(hausse.total, 300000);
+  assert.equal(hausse.change_due, 0);
+  assert.equal(hausse.items[0].price_diff, 20000);
+  // Le prix du produit dans la base n'a pas bougé, le stock oui
+  assert.equal(s.products.get(riz.id).sale_price, prixProduit);
+  assert.equal(s.products.get(riz.id).stock_qty, stockAvant - 3000);
+  // Sans prix saisi : prix du produit
+  const normal = s.sales.create({ items: [{ product_id: riz.id, qty: '1' }], payment_method: 'mobile_money' });
+  assert.equal(normal.total, prixProduit);
+  assert.equal(normal.items[0].price_diff, 0);
+  // Prix nul ou invalide refusé
+  throwsUser(() => s.sales.create({ items: [{ product_id: riz.id, qty: '1', unit_price: '0' }], payment_method: 'mobile_money' }), /supérieur à 0/);
+  throwsUser(() => s.sales.create({ items: [{ product_id: riz.id, qty: '1', unit_price: 'abc' }], payment_method: 'mobile_money' }), /Prix/);
+  // Trace dans l'historique + rapport
+  const traces = s.audit.list({}).filter((a) => a.action === 'prix_modifie_vente');
+  assert.equal(traces.length, 2);
+  const r = s.reports.summary({ from: todayLocal(), to: todayLocal() });
+  assert.equal(r.price_discounts, 60000);
+  assert.equal(r.price_markups, 20000);
+  assert.equal(r.price_changed_lines, 2);
+  for (const v of [baisse, hausse, normal]) s.sales.cancel(v.id, { reason: 'test prix modifié' });
+  assert.equal(s.products.get(riz.id).stock_qty, stockAvant);
+});
+
+test('Valorisation du stock : prix d\'achat, prix de vente, marge potentielle', () => {
+  const v = s.reports.stockValuation();
+  const actifs = s.products.list({ filter: 'actifs' });
+  let ec = 0, es = 0;
+  for (const p of actifs) {
+    const q = Math.max(p.stock_qty, 0);
+    ec += Units.lineTotal(p.purchase_price || 0, q);
+    es += Units.lineTotal(p.sale_price || 0, q);
+  }
+  assert.ok(ec > 0 && es > 0);
+  assert.equal(v.value_cost, ec);
+  assert.equal(v.value_sale, es);
+  assert.equal(v.margin, es - ec);
+  assert.equal(v.products_count, actifs.length);
+  assert.equal(v.by_category.reduce((a, c) => a + c.value_cost, 0), ec);
+  assert.equal(v.by_category.reduce((a, c) => a + c.value_sale, 0), es);
+  // Un produit en stock sans prix d'achat est signalé et compte pour 0 au coût
+  const sansPrix = s.products.create({ name: 'Sel test', unit: 'sachet', sale_price: '500', stock_qty: '4' });
+  const v2 = s.reports.stockValuation();
+  assert.equal(v2.value_cost, ec);
+  assert.equal(v2.value_sale, es + 200000);
+  assert.ok(v2.no_cost_count >= 1);
+  assert.equal(s.reports.dashboard({ from: todayLocal(), to: todayLocal() }).stock_value.value_sale, v2.value_sale);
+  assert.ok(sansPrix.id);
 });
 
 // ---------- Démonstration ----------
@@ -179,14 +241,15 @@ test('Sauvegarde puis restauration', () => {
   const file = path.join(dir, 'sauvegardes', 'test.json');
   backup.writeBackup(db, file);
   const info = backup.inspect(file);
-  assert.equal(info.products, 3);
+  const nbProduits = db.table('products').length;
+  assert.equal(info.products, nbProduits);
   // modification après la sauvegarde
   s.products.create({ name: 'Produit ajouté après sauvegarde', unit: 'pièce', sale_price: '100' });
   db.close();
   backup.replaceDatabaseFile(file, dbFile);
   db = new Store(dbFile);
   s = createServices(db);
-  assert.equal(s.products.list({ filter: 'tous' }).length, 3);
+  assert.equal(s.products.list({ filter: 'tous' }).length, nbProduits);
   // fichier étranger refusé
   const junk = path.join(dir, 'pas-une-base.json');
   fs.writeFileSync(junk, 'bonjour');
