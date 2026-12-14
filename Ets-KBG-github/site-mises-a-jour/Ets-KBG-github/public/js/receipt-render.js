@@ -50,6 +50,7 @@
     if (sale.payment_method === 'especes') {
       h += `<div class="line"><span>Reçu</span><span>${money(sale.amount_paid)} ${cur}</span></div>`;
     }
+    if (sale.offline_pending) h += '<div class="c small">Vente faite hors ligne — n° définitif attribué à l’envoi</div>';
     if (usd !== null) h += `<div class="line small"><span>Taux</span><span>1 USD = ${money(st.usd_rate)} ${cur}</span></div>`;
     if (st.receipt_footer) h += `<div class="c pied">${esc(st.receipt_footer)}</div>`;
     h += '</div>';

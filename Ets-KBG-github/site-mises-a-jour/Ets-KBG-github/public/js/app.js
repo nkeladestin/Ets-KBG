@@ -26,6 +26,7 @@
   App.navigate = async (name, params = {}) => {
     const view = App.views[name];
     if (!view || !allowed(name)) return;
+    App.currentName = name;
     if (App.current && App.current.leave) App.current.leave();
     App.current = view;
     $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
@@ -193,24 +194,72 @@
   async function watchVersion() {
     try {
       const r = await fetch('/api/version?t=' + Date.now(), { cache: 'no-store' });
-      const v = (await r.json()).version;
+      if (r.status >= 500) throw new Error('indisponible');
+      const info = await r.json();
+      if (info.redirect) { window.location.href = info.redirect; return; }
+      const v = info.version;
       if (!loadedVersion) loadedVersion = v;
       const bar = $('#update-banner');
-      if (offlineSince && bar.dataset.offline) { bar.hidden = true; delete bar.dataset.offline; }
       offlineSince = null;
-      if (v && v !== loadedVersion) {
+      if (window.KBGOffline) KBGOffline.setOnline(true);
+      if (v && v !== loadedVersion && !(window.KBGOffline && KBGOffline.status().pending)) {
         bar.hidden = false;
         bar.innerHTML = `<span><strong>Ets KBG a été mis à jour (version ${esc(v)}).</strong> Rechargement…</span>`;
         setTimeout(() => window.location.reload(), 1500);
       }
     } catch (_) {
       offlineSince = offlineSince || Date.now();
-      if (Date.now() - offlineSince > 8000) {
-        const bar = $('#update-banner');
-        bar.hidden = false; bar.dataset.offline = '1';
-        bar.innerHTML = '<span><strong>Serveur Ets KBG momentanément indisponible</strong> (mise à jour en cours ou ordinateur éteint). Reconnexion automatique…</span>';
-      }
+      if (Date.now() - offlineSince > 8000 && window.KBGOffline) KBGOffline.setOnline(false);
     }
+  }
+
+  // ---------------------------------------------------------------- hors ligne : barre d'état
+  App.refreshCurrent = () => { if (App.user && App.currentName && !$('#modal-root').children.length) App.navigate(App.currentName); };
+  function renderNetBar(st) {
+    const bar = $('#net-bar');
+    if (!bar) return;
+    let html = '';
+    let cls = '';
+    if (!st.online) {
+      cls = 'offline';
+      html = `<strong>Hors ligne</strong> — vous pouvez continuer à vendre et noter des dépenses : elles restent sur cet appareil${st.pending ? ` (<strong>${st.pending}</strong> en attente)` : ''} et partiront dès que la connexion revient.`;
+    } else if (st.needsLogin && st.pending) {
+      cls = 'warn';
+      html = `<strong>${st.pending} opération(s) en attente</strong> : reconnectez-vous pour les envoyer.`;
+    } else if (st.pending) {
+      cls = 'sync';
+      html = `Envoi de <strong>${st.pending}</strong> opération(s) faite(s) hors ligne…`;
+    }
+    if (st.rejected) {
+      html += `${html ? ' · ' : ''}<strong>${st.rejected} opération(s) refusée(s) par le serveur</strong> <button class="btn small" id="net-rejected">Voir</button>`;
+      cls = cls || 'warn';
+    }
+    const cf = $('#cloud-flag');
+    if (cf && !st.online) cf.hidden = true;
+    bar.className = 'net-bar ' + cls;
+    bar.innerHTML = html;
+    bar.hidden = !html;
+    const b = $('#net-rejected');
+    if (b) b.addEventListener('click', showRejected);
+  }
+  function showRejected() {
+    const list = KBGOffline.rejected();
+    const m = App.modal({
+      title: 'Opérations hors ligne refusées',
+      size: 'wide',
+      body: `<p class="help">Ces opérations faites hors ligne n’ont pas pu être enregistrées par le serveur (par exemple un produit supprimé entre-temps). Refaites-les si besoin, puis effacez-les de la liste.</p>
+        <div class="table-wrap"><table><thead><tr><th>Faite le</th><th>Opération</th><th>Motif du refus</th><th></th></tr></thead><tbody>
+        ${list.map((r) => `<tr><td>${esc(r.payload.offline_at || r.at)}</td><td>${r.channel === 'sales:create' ? 'Vente' : 'Dépense'}</td><td>${esc(r.error)}</td>
+          <td><button class="btn small danger rej-del" data-id="${esc(r.id)}">Effacer</button></td></tr>`).join('')}</tbody></table></div>`,
+      footer: '<button class="btn" data-close>Fermer</button>',
+    });
+    App.on(m.el, 'click', '.rej-del', (e, b) => { KBGOffline.clearRejected(b.dataset.id); b.closest('tr').remove(); renderNetBar(KBGOffline.status()); });
+  }
+  if (window.KBGOffline) { KBGOffline.onChange(renderNetBar); renderNetBar(KBGOffline.status()); }
+
+  // Application installable et utilisable sans réseau (fichiers gardés sur l'appareil)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
   watchVersion();
   setInterval(watchVersion, 20000);
@@ -220,8 +269,8 @@
     let session;
     try {
       session = await window.api.session();
-    } catch (_) {
-      return App.showLogin('Le serveur Ets KBG ne répond pas.');
+    } catch (err) {
+      return App.showLogin(err.message || 'Le serveur Ets KBG ne répond pas.');
     }
     if (!session.user) return App.showLogin();
     App.user = session.user;
