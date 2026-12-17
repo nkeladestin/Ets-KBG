@@ -473,15 +473,94 @@ async function defaultConnect(uri) {
   } catch (_) {
     throw new UserError('Le module MongoDB est absent du dossier « node_modules » de l’application.');
   }
-  const c = new MongoClient(uri, {
-    appName: 'EtsKBG',
-    serverSelectionTimeoutMS: 12000,
-    connectTimeoutMS: 12000,
-    retryWrites: true,
-    maxPoolSize: 4,
-  });
-  await c.connect();
-  return c;
+  const open = async (u) => {
+    const c = new MongoClient(u, {
+      appName: 'EtsKBG',
+      serverSelectionTimeoutMS: 12000,
+      connectTimeoutMS: 12000,
+      retryWrites: true,
+      maxPoolSize: 4,
+    });
+    await c.connect();
+    return c;
+  };
+  if (srvCache.has(uri)) {
+    try { return await open(srvCache.get(uri)); } catch (_) { srvCache.delete(uri); }
+  }
+  try {
+    return await open(uri);
+  } catch (err) {
+    // Certaines box / fournisseurs Internet ne répondent pas aux requêtes DNS « SRV »
+    // utilisées par les adresses mongodb+srv:// (erreur querySrv). On résout alors
+    // l'adresse autrement (DNS publics, puis DNS sur HTTPS) et on se connecte
+    // directement aux serveurs du cluster.
+    if (!/^mongodb\+srv:\/\//i.test(uri) || !/querySrv|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ESERVFAIL|ETIMEOUT/i.test(String(err && err.message))) throw err;
+    let direct;
+    try { direct = await srvToDirect(uri); } catch (_) { throw err; }
+    const c = await open(direct);
+    srvCache.set(uri, direct);
+    return c;
+  }
 }
 
-module.exports = { createCloud, maskUri, friendly, parseUri, buildUri };
+const srvCache = new Map();
+
+/** Convertit mongodb+srv://… en mongodb://hôte1,hôte2,…/?tls=true&replicaSet=… */
+async function srvToDirect(uri) {
+  const m = /^mongodb\+srv:\/\/(?:([^@/]*)@)?([^/?]+)(\/[^?]*)?(?:\?(.*))?$/i.exec(uri);
+  if (!m) throw new Error('adresse SRV illisible');
+  const [, cred, host, dbPath, query] = m;
+  const { srv, txt } = await resolveSrvTxt(host);
+  if (!srv.length) throw new Error('aucun serveur SRV');
+  const params = new URLSearchParams(txt || '');
+  for (const [k, v] of new URLSearchParams(query || '')) params.set(k, v);
+  if (!params.has('tls') && !params.has('ssl')) params.set('tls', 'true');
+  const hosts = srv.map((r) => `${r.name}:${r.port}`).join(',');
+  return `mongodb://${cred ? cred + '@' : ''}${hosts}${dbPath || '/'}?${params.toString()}`;
+}
+
+async function resolveSrvTxt(host) {
+  const dns = require('dns');
+  const name = `_mongodb._tcp.${host}`;
+  // 1) DNS publics (Google, Cloudflare)
+  try {
+    const r = new dns.promises.Resolver({ timeout: 4000, tries: 2 });
+    r.setServers(['8.8.8.8', '1.1.1.1', '8.8.4.4']);
+    const srv = (await r.resolveSrv(name)).map((x) => ({ name: x.name, port: x.port }));
+    let txt = '';
+    try { txt = (await r.resolveTxt(host)).map((p) => p.join('')).join('&'); } catch (_) {}
+    if (srv.length) return { srv, txt };
+  } catch (_) {}
+  // 2) DNS sur HTTPS (passe par le port 443, comme une page web)
+  for (const base of ['https://dns.google/resolve', 'https://cloudflare-dns.com/dns-query']) {
+    try {
+      const srvJ = await getJsonHttps(`${base}?name=${encodeURIComponent(name)}&type=SRV`);
+      const srv = (srvJ.Answer || []).filter((a) => a.type === 33).map((a) => {
+        const p = String(a.data).trim().split(/\s+/);
+        return { name: p[3].replace(/\.$/, ''), port: Number(p[2]) };
+      });
+      if (!srv.length) continue;
+      let txt = '';
+      try {
+        const txtJ = await getJsonHttps(`${base}?name=${encodeURIComponent(host)}&type=TXT`);
+        txt = (txtJ.Answer || []).filter((a) => a.type === 16).map((a) => String(a.data).replace(/"/g, '')).join('&');
+      } catch (_) {}
+      return { srv, txt };
+    } catch (_) {}
+  }
+  throw new Error('résolution SRV impossible');
+}
+
+function getJsonHttps(url) {
+  return new Promise((resolve, reject) => {
+    const req = require('https').get(url, { headers: { accept: 'application/dns-json' }, timeout: 6000 }, (res) => {
+      let b = '';
+      res.on('data', (d) => { b += d; });
+      res.on('end', () => { try { resolve(JSON.parse(b)); } catch (e) { reject(e); } });
+    });
+    req.on('timeout', () => req.destroy(new Error('délai dépassé')));
+    req.on('error', reject);
+  });
+}
+
+module.exports = { createCloud, maskUri, friendly, parseUri, buildUri, srvToDirect };
