@@ -24,5 +24,7 @@ const manifest = {
   size: data.length, date: new Date().toISOString().slice(0, 10), notes,
 };
 fs.writeFileSync(path.join(site, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n');
+// Serveur du site Render (mises à jour + lien permanent /boutique)
+fs.copyFileSync(path.join(__dirname, '..', 'render', 'render-server.js'), path.join(site, 'render-server.js'));
 console.log(`Version ${manifest.version} prête à publier (${(data.length / 1048576).toFixed(1)} Mo).`);
 console.log('Envoyez maintenant le dépôt sur GitHub (PUBLIER-SUR-GITHUB.bat) : Render publiera la mise à jour.');
