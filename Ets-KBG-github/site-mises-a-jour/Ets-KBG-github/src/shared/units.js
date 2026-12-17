@@ -36,8 +36,24 @@
       input = String(input);
     }
     if (typeof input !== 'string') return null;
-    let s = input.trim().replace(/[\s  ]/g, '').replace(',', '.');
+    let s = input.trim().replace(/[\s  '’]/g, '');
     if (s === '') return null;
+    // Séparateurs : « 12,5 », « 12.5 », « 1 500,50 », « 1.500,50 », « 1,500.50 », « 1.500.000 »
+    const commas = (s.match(/,/g) || []).length;
+    const dots = (s.match(/\./g) || []).length;
+    if (commas && dots) {
+      const dec = s.lastIndexOf(',') > s.lastIndexOf('.') ? ',' : '.';
+      const thou = dec === ',' ? '.' : ',';
+      if (s.split(dec).length > 2) return null;
+      s = s.split(thou).join('').replace(dec, '.');
+    } else if (commas > 1) {
+      s = s.replace(/,/g, '');
+    } else if (commas === 1) {
+      s = s.replace(',', '.');
+    } else if (dots > 1) {
+      s = s.replace(/\./g, '');
+    }
+    if (/^-?\d+\.$/.test(s)) s = s.slice(0, -1); // « 12, » = 12
     // Notation scientifique éventuelle (ex. 1e-7) : refusée
     if (!/^-?\d+(\.\d+)?$/.test(s) && !/^-?\.\d+$/.test(s)) return null;
     let negative = false;
@@ -88,9 +104,10 @@
     const negative = minor < 0;
     let abs = Math.abs(minor);
     let text;
-    if (dec === 0) {
-      text = groupThousands(String(divRound(abs, MONEY_SCALE)));
+    if (dec === 0 && abs % MONEY_SCALE === 0) {
+      text = groupThousands(String(abs / MONEY_SCALE));
     } else {
+      // Montant avec centimes : on les montre toujours, même en affichage « sans décimales »
       const intPart = Math.floor(abs / MONEY_SCALE);
       const frac = String(abs % MONEY_SCALE).padStart(2, '0');
       text = groupThousands(String(intPart)) + ',' + frac;
