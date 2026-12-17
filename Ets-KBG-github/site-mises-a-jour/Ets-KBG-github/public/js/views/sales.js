@@ -315,10 +315,10 @@
       const valid = list.filter((s) => s.status === 'validee');
       target.innerHTML = `
         <div class="table-wrap"><table>
-          <thead><tr><th>N°</th><th>Date</th><th>Client</th><th class="num">Articles</th><th>Paiement</th><th class="num">Total</th><th>Statut</th><th></th></tr></thead>
+          <thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Vendeur</th><th class="num">Articles</th><th>Paiement</th><th class="num">Total</th><th>Statut</th><th></th></tr></thead>
           <tbody>${list.map((s) => `
             <tr class="${s.status === 'annulee' ? 'cancelled' : ''}" data-id="${s.id}">
-              <td class="keep">${esc(s.number)}</td><td>${App.date(s.created_at)}</td><td>${esc(s.customer_name || '—')}</td>
+              <td class="keep">${esc(s.number)}</td><td>${App.date(s.created_at)}</td><td>${esc(s.customer_name || '—')}</td><td>${esc(s.user_name || '—')}</td>
               <td class="num">${s.item_count}</td><td>${App.PAYMENT[s.payment_method]}</td><td class="num">${App.money(s.total)}</td>
               <td class="keep">${s.status === 'annulee' ? '<span class="badge out">Annulée</span>' : '<span class="badge ok">Validée</span>'}${s.is_demo ? ' <span class="badge demo">DÉMO</span>' : ''}</td>
               <td class="keep"><div class="actions">
@@ -326,7 +326,7 @@
                 ${s.status === 'validee' && App.can('ventes.annuler') ? '<button class="btn small danger cancel">Annuler</button>' : ''}
               </div></td>
             </tr>`).join('')}</tbody>
-          <tfoot><tr><td colspan="5">${valid.length} vente(s) validée(s)</td><td class="num">${App.money(valid.reduce((a, s) => a + s.total, 0))}</td><td colspan="2"></td></tr></tfoot>
+          <tfoot><tr><td colspan="6">${valid.length} vente(s) validée(s)</td><td class="num">${App.money(valid.reduce((a, s) => a + s.total, 0))}</td><td colspan="2"></td></tr></tfoot>
         </table></div>`;
     }
     App.on(root, 'click', 'button.view', async (e, b) => {
@@ -367,6 +367,7 @@
           <div>
             <p><strong>Date :</strong> ${App.date(sale.created_at)}<br>
                <strong>Client :</strong> ${esc(sale.customer_name || '—')}<br>
+               ${sale.user_name ? `<strong>Vendeur :</strong> ${esc(sale.user_name)}<br>` : ''}
                <strong>Paiement :</strong> ${App.PAYMENT[sale.payment_method]}${sale.payment_note ? ' — ' + esc(sale.payment_note) : ''}<br>
                <strong>Statut :</strong> ${sale.status === 'annulee' ? `<span class="badge out">Annulée le ${App.date(sale.cancelled_at)}</span><br><strong>Motif :</strong> ${esc(sale.cancel_reason)}` : '<span class="badge ok">Validée</span>'}</p>
             <div class="table-wrap"><table>

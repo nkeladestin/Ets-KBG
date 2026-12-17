@@ -52,6 +52,12 @@
             </div>
           </div>
 
+          <div class="card mt"><h2>Ventes par vendeur</h2>
+            ${(r.by_user || []).length ? `<table><thead><tr><th>Vendeur</th><th class="num">Ventes</th><th class="num">Montant</th></tr></thead>
+              <tbody>${r.by_user.map((u) => `<tr><td>${esc(u.user_name)}</td><td class="num">${u.count}</td><td class="num">${App.money(u.total)}</td></tr>`).join('')}</tbody></table>`
+              : '<p class="muted">Aucune vente.</p>'}
+          </div>
+
           <div class="card mt"><h2>Produits les plus vendus</h2>
             ${top.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Produit</th><th class="num">Quantité vendue</th><th class="num">Ventes</th><th class="num">CA</th><th class="num">Coût</th><th class="num">Marge estimée</th></tr></thead>
               <tbody>${top.map((t, i) => `<tr><td>${i + 1}</td><td>${esc(t.name)}</td><td class="num">${App.qty(t.qty)} ${esc(t.unit)}</td><td class="num">${t.sales_count}</td>
