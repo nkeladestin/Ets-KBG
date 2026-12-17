@@ -293,7 +293,7 @@
     updateTimer = setInterval(refreshUpdateBanner, 60e3);
     if (cloudTimer) clearInterval(cloudTimer);
     cloudTimer = setInterval(refreshCloudFlag, 20000);
-    App.navigate(allowed('dashboard') ? 'dashboard' : 'sales');
+    App.navigate(allowed('dashboard') ? 'dashboard' : allowed('sales') ? 'sales' : 'products');
   }
 
   $('#app').hidden = true;

@@ -33,6 +33,7 @@
     }
     h += `<div class="meta">Reçu N° : <b>${esc(sale.number)}</b><br>`
       + (sale.customer_name ? `Client : <b>${esc(String(sale.customer_name).toUpperCase())}</b><br>` : '')
+      + (sale.user_name ? `Servi par : ${esc(sale.user_name)}<br>` : '')
       + `Date : ${esc(date(sale.created_at))}</div>`;
     h += `<hr class="solid"><div class="row hdr"><span class="des">Désignation</span><span class="pu">P.U</span><span class="tot">Total</span></div><hr class="solid">`;
     sale.items.forEach((it, i) => {

@@ -121,7 +121,7 @@
       id: null, number: 'HL-' + op.id.slice(0, 6).toUpperCase(), created_at: op.payload.offline_at, status: 'validee', offline_pending: true,
       payment_method: op.payload.payment_method, payment_note: op.payload.payment_note || '', total, amount_paid: paid, change_due: paid - total,
       customer_id: op.payload.customer_id || null, customer_name: customer ? customer.name : null, customer_phone: customer ? customer.phone : null,
-      items, printed: [],
+      items, printed: [], user_name: (window.App && App.user && App.user.full_name) || null,
     };
   }
   function enqueue(channel, payload) {
