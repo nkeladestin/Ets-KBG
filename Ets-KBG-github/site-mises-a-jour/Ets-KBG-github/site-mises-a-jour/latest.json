@@ -1,8 +1,8 @@
 {
-  "version": "3.0.2",
-  "file": "Ets-KBG-Setup-3.0.2.exe",
-  "sha256": "550ae2db70a454b30cb924fb0f2640e1797fc58251f581673fedae7d31253f18",
-  "size": 23019554,
+  "version": "3.0.3",
+  "file": "Ets-KBG-Setup-3.0.3.exe",
+  "sha256": "ed378b9f3fd2f547ded4fbaa7f58ac64d8e62a75b80416e647291255d4f54551",
+  "size": 23022082,
   "date": "2026-12-17",
-  "notes": "Montants avec virgule acceptés (ex. 12,50 ou 1.500,50) et affichés avec leurs centimes. Le PC de la boutique s'ouvre même sans Internet : les ventes restent sur le PC et partent au retour de la connexion. Connexion au cluster plus fiable sur les réseaux qui bloquent certaines recherches DNS."
+  "notes": "Gestion des utilisateurs : chaque vente garde le nom du vendeur (écran, reçu, historique), un caissier ne voit que ses ventes, rapport « Ventes par vendeur », nouveau rôle Magasinier. Montants avec virgule acceptés. Le PC de la boutique s'ouvre même sans Internet."
 }
