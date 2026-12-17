@@ -91,7 +91,8 @@
         : App.api('expenses:create', data, { silent: true })));
       if (!saved) return;
       m.close();
-      App.toast('Dépense enregistrée.', 'success');
+      if (saved.offline_pending) App.toast('Dépense enregistrée HORS LIGNE : elle sera envoyée automatiquement au retour de la connexion.', 'warning', 7000);
+      else App.toast('Dépense enregistrée.', 'success');
       onSaved();
     });
   }

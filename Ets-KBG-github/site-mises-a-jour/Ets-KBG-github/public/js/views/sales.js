@@ -266,7 +266,9 @@
           customer_id: cart.customer_id || null,
         }, { silent: true });
         resetCart();
-        App.toast(`Vente ${sale.number} enregistrée : ${App.money(sale.total)}`, 'success');
+        App.toast(sale.offline_pending
+          ? `Vente enregistrée HORS LIGNE (${App.money(sale.total)}) : elle sera envoyée automatiquement au retour de la connexion.`
+          : `Vente ${sale.number} enregistrée : ${App.money(sale.total)}`, sale.offline_pending ? 'warning' : 'success', sale.offline_pending ? 7000 : undefined);
         await renderPos(root);
         App.showReceipt(sale);
         if (App.settings.auto_print) App.printSale(sale);

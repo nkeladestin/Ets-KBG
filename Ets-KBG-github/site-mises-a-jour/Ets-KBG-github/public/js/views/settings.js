@@ -94,6 +94,8 @@
 
   // =================================================================== Cloud
   async function cloud(root) {
+    const info = await App.api('app:info');
+    if (info.mode === 'cloud') return cloudServer(root, info);
     const st = await App.api('cloud:status');
     const stateLine = !st.configured ? '<span class="badge grey">Non configuré</span>'
       : !st.enabled ? '<span class="badge grey">Désactivé</span>'
@@ -235,7 +237,39 @@
   }
 
   // =================================================================== Mises à jour
+  /** Serveur en ligne (Render) : état de la base et de la bascule depuis le PC. */
+  async function cloudServer(root, info) {
+    const st = await App.api('cloud:status');
+    const etat = {
+      actif: ['ok', 'Actif — le serveur en ligne enregistre tout dans MongoDB Atlas'],
+      attente: ['low', 'Bascule en cours — en attente des dernières ventes du PC de la boutique (lecture seule)'],
+    }[info.cloud_state] || ['grey', info.cloud_state];
+    root.innerHTML = `
+      <div class="card">
+        <h2>Ets KBG en ligne</h2>
+        <p>État : <span class="badge ${etat[0]}">${esc(etat[1])}</span></p>
+        <p class="small">Base : <strong>${esc(st.db_name)}</strong> sur <strong>${esc(st.host)}</strong>${st.last_sync_at ? ` · dernier enregistrement ${App.date(st.last_sync_at)}` : ''}${st.last_error ? ` · <span style="color:var(--danger)">${esc(st.last_error)}</span>` : ''}</p>
+        <p class="help">Chaque opération est confirmée seulement après son enregistrement dans MongoDB Atlas. Les appareils sans réseau gardent leurs ventes et dépenses et les envoient automatiquement au retour de la connexion.</p>
+        ${info.cloud_state === 'attente' ? `
+          <div class="notice warn mt">Le PC de la boutique doit envoyer ses dernières ventes : ouvrez Ets KBG sur ce PC (connecté à Internet), il se met à jour puis passe la main tout seul en quelques minutes.
+          <br>Si ce PC n’est plus utilisé ou ne peut pas démarrer, vous pouvez terminer la bascule maintenant : les ventes faites sur ce PC et pas encore envoyées resteraient alors seulement sur ce PC.</div>
+          <div class="row mt"><button class="btn danger" id="cs-force">Terminer la bascule maintenant</button></div>` : ''}
+      </div>`;
+    const f = $('#cs-force', root);
+    if (f) f.addEventListener('click', async () => {
+      if (!(await App.confirm({ title: 'Terminer la bascule', message: '<p>Le serveur en ligne devient le seul à enregistrer les données, sans attendre le PC de la boutique.</p><p class="notice warn">Les ventes faites sur le PC et pas encore envoyées ne seront pas reprises automatiquement.</p>', confirmText: 'Terminer la bascule', danger: true }))) return;
+      try { await App.api('cloud:takeover'); App.toast('Le serveur en ligne est maintenant actif.', 'success'); } catch (_) { /* affiché */ }
+      cloudServer(root, await App.api('app:info'));
+    });
+  }
+
   async function maj(root) {
+    const info = await App.api('app:info');
+    if (info.mode === 'cloud') {
+      root.innerHTML = `<div class="card"><h2>Mises à jour</h2><p>Ets KBG est hébergé en ligne : chaque nouvelle version publiée sur GitHub et déployée sur Render est utilisée tout de suite par tous les appareils (ils se rechargent automatiquement).</p>
+        <p class="help">Version en ligne : ${esc(info.version)}.</p></div>`;
+      return;
+    }
     const u = await App.api('update:status');
     const label = {
       a_jour: ['ok', 'À jour'], disponible: ['low', 'Nouvelle version disponible'], telechargement: ['low', 'Téléchargement…'],
