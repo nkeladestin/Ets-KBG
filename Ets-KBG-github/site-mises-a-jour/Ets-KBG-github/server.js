@@ -23,7 +23,7 @@ const { createUpdater } = require('./src/update/updater');
 const backup = require('./src/services/backup');
 const { UserError } = require('./src/services/common');
 
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.0.2';
 
 // ------------------------------------------------------------------ fichier .env (facultatif)
 // MONGODB_URI=mongodb+srv://...   MONGODB_DB=ets_kbg   PORT=3860
@@ -371,17 +371,54 @@ function serveSite(req, res, p) {
   return true;
 }
 
+/** PC après la bascule : relaie une requête /api/… vers le serveur en ligne. */
+function proxyToCloud(req, res, url) {
+  const base = new URL(updater.info().url);
+  const mod = require(base.protocol === 'http:' ? 'http' : 'https');
+  const headers = {};
+  for (const h of ['content-type', 'cookie', 'accept', 'x-kbg']) if (req.headers[h]) headers[h] = req.headers[h];
+  if (req.headers['content-length']) headers['content-length'] = req.headers['content-length'];
+  headers['user-agent'] = 'EtsKBG-PC/' + APP_VERSION;
+  let done = false;
+  const offline = () => {
+    if (done) return;
+    done = true;
+    // 502 sans message : l'interface passe en mode « hors ligne » (file d'attente)
+    if (!res.headersSent) send(res, 502, { offline: true });
+    else res.destroy();
+  };
+  const up = mod.request({
+    protocol: base.protocol, hostname: base.hostname, port: base.port || undefined,
+    method: req.method, path: url.pathname + url.search, headers, timeout: Number(process.env.KBG_PROXY_TIMEOUT_MS) || 25000,
+  }, (r) => {
+    if (done) return r.resume();
+    done = true;
+    const out = { 'Cache-Control': 'no-store' };
+    if (r.headers['content-type']) out['Content-Type'] = r.headers['content-type'];
+    if (r.headers['set-cookie']) {
+      // Cookie du serveur en ligne → cookie de ce PC (http://localhost)
+      out['Set-Cookie'] = [].concat(r.headers['set-cookie']).map((c) => c.replace(/;\s*Secure/ig, '').replace(/;\s*Domain=[^;]*/ig, ''));
+    }
+    res.writeHead(r.statusCode || 502, out);
+    r.pipe(res);
+  });
+  up.on('timeout', () => up.destroy(new Error('délai dépassé')));
+  up.on('error', offline);
+  req.pipe(up);
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
 
-  // PC de la boutique après la bascule : tout s'ouvre depuis le serveur en ligne
+  // PC de la boutique après la bascule : l'application s'ouvre depuis ce PC (même sans
+  // Internet) et les données passent par le serveur en ligne. Sans Internet, les ventes
+  // restent sur le PC (file d'attente) et partent dès que la connexion revient.
   if (pcClient.active) {
-    const remote = updater.info().url;
-    if (p === '/api/version') return send(res, 200, { app: 'Ets KBG', version: APP_VERSION, mode: 'pc-client', redirect: remote });
-    if (p.startsWith('/api/')) return send(res, 409, { error: 'Ets KBG fonctionne maintenant en ligne : ouverture…', redirect: remote });
-    res.writeHead(302, { Location: remote + (p === '/' ? '/' : p) + (url.search || ''), 'Cache-Control': 'no-store' });
-    return res.end();
+    if (p === '/api/version') return send(res, 200, { app: 'Ets KBG', version: APP_VERSION, mode: 'pc-client' });
+    if (p.startsWith('/api/')) return proxyToCloud(req, res, url);
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+    return serveStatic(req, res, p);
   }
 
   if (!p.startsWith('/api/')) {
