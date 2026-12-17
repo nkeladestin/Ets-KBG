@@ -1,8 +1,8 @@
 {
-  "version": "2.8.1",
-  "file": "Ets-KBG-Setup-2.8.1.exe",
-  "sha256": "5685da04a246e59fea7658da3e5bddcfc5b2f3b497c56868eed5bbae812ca2bd",
-  "size": 23008375,
-  "date": "2026-12-14",
-  "notes": "Écran de vente et reçu : la mention « monnaie à rendre » est supprimée. Prix modifiable à la vente, valorisation du stock, mises à jour automatiques."
+  "version": "3.0.2",
+  "file": "Ets-KBG-Setup-3.0.2.exe",
+  "sha256": "550ae2db70a454b30cb924fb0f2640e1797fc58251f581673fedae7d31253f18",
+  "size": 23019554,
+  "date": "2026-12-17",
+  "notes": "Montants avec virgule acceptés (ex. 12,50 ou 1.500,50) et affichés avec leurs centimes. Le PC de la boutique s'ouvre même sans Internet : les ventes restent sur le PC et partent au retour de la connexion. Connexion au cluster plus fiable sur les réseaux qui bloquent certaines recherches DNS."
 }
