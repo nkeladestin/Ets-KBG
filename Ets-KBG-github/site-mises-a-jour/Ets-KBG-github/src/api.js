@@ -62,7 +62,8 @@ function buildHandlers(state, ctx) {
       amount_paid: P(p).amount_paid, customer_id: P(p).customer_id,
       client_op_id: P(p).client_op_id, offline: P(p).offline, offline_at: P(p).offline_at,
     })],
-    'sales:list': ['ventes.saisir', (p) => S().sales.list(P(p))],
+    // Un caissier (sans accès aux rapports) ne voit que ses propres ventes
+    'sales:list': ['ventes.saisir', (p, user) => S().sales.list({ ...P(p), user_id: S().users.can(user, 'rapports.voir') ? P(p).user_id : user.id })],
     'sales:get': ['ventes.saisir', (p) => S().sales.get(id(p))],
     'sales:cancel': ['ventes.annuler', (p) => S().sales.cancel(id(p), { reason: P(p).reason })],
     'receipt:printed': ['ventes.saisir', (p) => { S().sales.logPrint(id(p)); return { ok: true }; }],
