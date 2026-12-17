@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { exec, execSync } = require('child_process');
 const { createState } = require('./src/state');
 const { buildHandlers } = require('./src/api');
+const { withActor } = require('./src/services/common');
 const { createCloud } = require('./src/cloud/cloud');
 const { createTunnel } = require('./src/mobile/tunnel');
 const { createRelay } = require('./src/mobile/relay');
@@ -23,7 +24,7 @@ const { createUpdater } = require('./src/update/updater');
 const backup = require('./src/services/backup');
 const { UserError } = require('./src/services/common');
 
-const APP_VERSION = '3.0.2';
+const APP_VERSION = '3.0.3';
 
 // ------------------------------------------------------------------ fichier .env (facultatif)
 // MONGODB_URI=mongodb+srv://...   MONGODB_DB=ets_kbg   PORT=3860
@@ -497,7 +498,7 @@ async function handle(req, res) {
     // Les interrogations automatiques (état du cloud, des mises à jour…) ne comptent pas comme activité
     if (!/:(status|info|get)$/.test(call[1])) lastActivity = Date.now();
     const body = await readBody(req);
-    const data = await fn(body && body.payload !== undefined ? body.payload : null, user);
+    const data = await withActor(user, () => fn(body && body.payload !== undefined ? body.payload : null, user));
     // En ligne : on ne confirme qu'une fois l'opération écrite dans Atlas (rien ne se perd si Render redémarre)
     if (MODE === 'cloud' && writes && cloudServer.state === 'actif') await cloud.flush(8000);
     // Nouveau mot de passe : les anciennes sessions tombent, celle-ci est renouvelée
