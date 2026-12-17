@@ -46,6 +46,12 @@ module.exports = function reportsService(store, { settings, products }) {
       const m = payMap.get(s.payment_method) || { payment_method: s.payment_method, count: 0, total: 0 };
       m.count++; m.total += s.total; payMap.set(s.payment_method, m);
     }
+    const userMap = new Map();
+    for (const s of sales) {
+      const k = s.user_id || 0;
+      const m = userMap.get(k) || { user_id: s.user_id || null, user_name: s.user_name || 'Non renseigné (ventes antérieures)', count: 0, total: 0 };
+      m.count++; m.total += s.total; userMap.set(k, m);
+    }
     const catMap = new Map();
     for (const e of exps) {
       const m = catMap.get(e.category) || { category: e.category, count: 0, total: 0 };
@@ -78,6 +84,7 @@ module.exports = function reportsService(store, { settings, products }) {
       price_markups: markups,
       price_changed_lines: changedLines,
       by_payment: [...payMap.values()].sort((a, c) => c.total - a.total),
+      by_user: [...userMap.values()].sort((a, c) => c.total - a.total),
       expenses_by_category: [...catMap.values()].sort((a, c) => c.total - a.total),
     };
   }

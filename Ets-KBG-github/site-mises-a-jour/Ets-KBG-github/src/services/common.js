@@ -101,7 +101,17 @@ function date(value, label) {
 }
 
 // ---------- Journal ----------
+/** Utilisateur qui fait l'opération en cours (fixé par le serveur autour de chaque action). */
+let currentActor = null;
+function withActor(user, fn) {
+  const prev = currentActor;
+  currentActor = user ? { id: user.id, username: user.username, full_name: user.full_name } : null;
+  try { return fn(); } finally { currentActor = prev; }
+}
+const getActor = () => currentActor;
+
 function audit(store, action, entity, entityId, details) {
+  if (currentActor && details && typeof details === 'object' && !details.par) details = { ...details, par: currentActor.username };
   store.table('audit_log').push({
     id: store.nextId('audit_log'),
     created_at: nowLocal(),
@@ -145,7 +155,7 @@ function offlineWhen(v) {
   return norm;
 }
 
-module.exports = {
+module.exports = { withActor, getActor,
   clientOpId, offlineWhen,
   UserError, nowLocal, todayLocal, isValidDate, addDays, periodBounds,
   v: { text, money, qty, id, bool, date },

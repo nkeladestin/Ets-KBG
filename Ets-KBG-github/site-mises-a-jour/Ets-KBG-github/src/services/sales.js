@@ -1,6 +1,6 @@
 'use strict';
 const Units = require('../shared/units');
-const { v, audit, UserError, nowLocal, periodBounds, matches, copy, clientOpId, offlineWhen } = require('./common');
+const { v, audit, UserError, nowLocal, periodBounds, matches, copy, clientOpId, offlineWhen, getActor } = require('./common');
 const { applyMovement } = require('./stock');
 
 const PAYMENT_METHODS = { especes: 'Espèces', mobile_money: 'Mobile money', autre: 'Autre' };
@@ -99,6 +99,7 @@ module.exports = function salesService(store, { settings }) {
         received_at: offline ? nowLocal() : undefined, customer_id: customerId, payment_method: method, payment_note: paymentNote,
         total, amount_paid: amountPaid, change_due: amountPaid - total, status: 'validee',
         cancelled_at: null, cancel_reason: null, is_demo: demo ? 1 : 0, printed: [],
+        user_id: getActor() ? getActor().id : null, user_name: getActor() ? (getActor().full_name || getActor().username) : null,
         items: items.map((it, i) => ({
           id: i + 1, product_id: it.product.id, product_name: it.product.name, unit: it.product.unit, qty: it.qty,
           unit_price: it.price, catalog_price: it.product.sale_price, unit_cost: it.product.purchase_price, line_total: it.lineTotal,
@@ -159,12 +160,13 @@ module.exports = function salesService(store, { settings }) {
     });
   }
 
-  function list({ from, to, status = '', search = '' } = {}) {
+  function list({ from, to, status = '', search = '', user_id = null } = {}) {
     const b = periodBounds({ from, to });
     const term = String(search || '').trim().replace(/^v-0*/i, '');
     return store.table('sales')
       .filter((s) => s.created_at >= b.start && s.created_at < b.end)
       .filter((s) => (status === 'validee' || status === 'annulee' ? s.status === status : true))
+      .filter((s) => (user_id ? s.user_id === Number(user_id) : true))
       .map((s) => decorate(s))
       .filter((s) => !String(search || '').trim()
         || String(s.id) === term

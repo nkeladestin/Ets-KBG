@@ -31,6 +31,7 @@ const ROLES = {
       'depenses.gerer', 'rapports.voir', 'parametres.gerer', 'sauvegardes.gerer', 'audit.voir'],
   },
   caissier: { name: 'Caissier / caissière', permissions: ['ventes.saisir', 'clients.gerer'] },
+  magasinier: { name: 'Magasinier', permissions: ['produits.gerer', 'achats.gerer'] },
 };
 
 function hashPass(password, salt = crypto.randomBytes(16).toString('hex')) {
