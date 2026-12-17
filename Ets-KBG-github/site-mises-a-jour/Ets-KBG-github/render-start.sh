@@ -1,0 +1,1 @@
+if grep -q KBG_MODE _app/server.js 2>/dev/null; then cd _app && KBG_MODE=cloud KBG_SITE_DIR=../_site TZ=Africa/Kinshasa node server.js; elif [ -f _site/render-server.js ]; then node _site/render-server.js; else npx serve -l tcp://0.0.0.0:$PORT _site; fi

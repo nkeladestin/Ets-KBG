@@ -1,12 +1,12 @@
 {
   "name": "ets-kbg",
-  "version": "2.8.1",
+  "version": "3.0.0",
   "private": true,
   "description": "Ets KBG – gestion de la boutique de vivres (serveur Node.js, navigateur, stockage cloud MongoDB Atlas)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js --open",
-    "test": "node scripts/verifier-metier.js && node scripts/verifier-cloud.js && node scripts/verifier-mises-a-jour.js"
+    "test": "node scripts/verifier-metier.js && node scripts/verifier-cloud.js && node scripts/verifier-mises-a-jour.js && node scripts/verifier-lien.js && node scripts/verifier-en-ligne.js"
   },
   "engines": {
     "node": ">=18"

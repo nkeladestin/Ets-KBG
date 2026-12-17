@@ -1,14 +1,22 @@
-# Site de mises à jour d'Ets KBG sur Render.
-# Le service Render « Ets-KBG » est réglé ainsi (Settings) :
+# Ets KBG en ligne sur Render (service web « Ets-KBG », offre payante « Starter » = toujours allumé).
+# Réglages du service (Settings) — déjà en place :
 #   Root Directory : (vide = racine du dépôt)
-#   Build Command  : npm install --no-save --no-package-lock serve@14 && node -e "<choix du site>"
-#                    -> cherche dans TOUT le dépôt les dossiers « site-mises-a-jour » et publie celui
-#                       dont latest.json a la version la plus récente (peu importe où le dossier a été déposé).
-#   Start Command  : npx serve -l tcp://0.0.0.0:$PORT _site
-# Adresse : https://ets-kbg.onrender.com (déjà réglée par défaut dans l'application)
+#   Build Command  : npm install --no-save --no-package-lock serve@14 && node -e "<contenu de render-build.js>"
+#                    && if [ -d _app ]; then cd _app && (npm ci --omit=dev || npm install --omit=dev); fi
+#     -> prend dans tout le dépôt la version la plus récente de l'application (_app) et des mises à jour (_site)
+#   Start Command  : voir render-start.sh (mode « cloud » : KBG_MODE=cloud, fuseau TZ=Africa/Kinshasa)
+# Variable d'environnement OBLIGATOIRE (Environment) :
+#   MONGODB_URI = chaîne de connexion Atlas (utilisateur ets_kbg_app)   — à saisir vous-même, jamais sur GitHub
+#   MONGODB_DB  = ets_kbg  (facultatif, valeur par défaut)
 services:
   - type: web
     name: ets-kbg
     runtime: node
-    buildCommand: npm install --no-save --no-package-lock serve@14 && node render-site.js
-    startCommand: npx serve -l tcp://0.0.0.0:$PORT _site
+    plan: starter
+    buildCommand: npm install --no-save --no-package-lock serve@14 && node render-build.js && cd _app && npm ci --omit=dev
+    startCommand: sh render-start.sh
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: ets_kbg
